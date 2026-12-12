@@ -2,13 +2,16 @@ import 'server-only';
 /* Web images for lessons: Wikimedia Commons first, Openverse as fallback.
  * Both serve openly licensed images with attribution data. Claude (vision)
  * then finds the parts the lesson wants to point at. */
-import type { ImageEl, ImageRegion } from '../types';
+import type { ImageEl, ImageRegion, ImageSource } from '../types';
+import { cleanArtist, creditLine } from '../credit';
 import { aiOn, env } from './env';
 import { parseJsonLine, quickText } from './ai';
 
-export interface FoundImage { url: string; width: number; height: number; credit: string; sourceUrl: string }
+export interface FoundImage { url: string; width: number; height: number; credit: string; sourceUrl: string; source: ImageSource }
 
-const strip = (s: string) => s.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+// Tags become spaces, so "<span>Anonymous</span><span>Unknown author</span>" doesn't run together.
+const strip = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
+const fileTitle = (t: string) => t.replace(/^File:/i, '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/_/g, ' ').trim();
 
 async function wikimedia(q: string): Promise<FoundImage[]> {
   const u = new URL('https://commons.wikimedia.org/w/api.php');
@@ -25,9 +28,14 @@ async function wikimedia(q: string): Promise<FoundImage[]> {
     const ii = p.imageinfo?.[0];
     if (!ii?.thumburl || !/image\/(jpeg|png|svg|webp)/.test(ii.mime)) continue;
     const md = ii.extmetadata || {};
-    const artist = strip(md.Artist?.value || '').slice(0, 40);
-    const lic = strip(md.LicenseShortName?.value || '');
-    out.push({ url: ii.thumburl, width: ii.thumbwidth || 800, height: ii.thumbheight || 600, credit: [artist, lic, 'Wikimedia Commons'].filter(Boolean).join(', '), sourceUrl: ii.descriptionurl });
+    const source: ImageSource = {
+      title: (strip(md.ObjectName?.value || '') || fileTitle(p.title)).slice(0, 120),
+      artist: cleanArtist(strip(md.Artist?.value || '')),
+      license: strip(md.LicenseShortName?.value || '').slice(0, 40) || undefined,
+      site: 'Wikimedia Commons',
+      url: ii.descriptionurl,
+    };
+    out.push({ url: ii.thumburl, width: ii.thumbwidth || 800, height: ii.thumbheight || 600, credit: creditLine(source), sourceUrl: ii.descriptionurl, source });
   }
   return out;
 }
@@ -39,12 +47,18 @@ async function openverse(q: string): Promise<FoundImage[]> {
   u.searchParams.set('mature', 'false');
   const res = await fetch(u, { headers: { 'user-agent': env.wikimediaUA }, signal: AbortSignal.timeout(6000) });
   if (!res.ok) return [];
-  const j = (await res.json()) as { results?: { url: string; thumbnail?: string; width?: number; height?: number; creator?: string; license: string; license_version?: string; foreign_landing_url: string }[] };
-  return (j.results || []).filter((r) => r.width && r.height).map((r) => ({
-    url: r.url, width: r.width!, height: r.height!,
-    credit: [r.creator?.slice(0, 40), `CC ${r.license.toUpperCase()} ${r.license_version || ''}`.trim(), 'via Openverse'].filter(Boolean).join(', '),
-    sourceUrl: r.foreign_landing_url,
-  }));
+  const j = (await res.json()) as { results?: { url: string; title?: string; thumbnail?: string; width?: number; height?: number; creator?: string; license: string; license_version?: string; foreign_landing_url: string; provider?: string }[] };
+  return (j.results || []).filter((r) => r.width && r.height).map((r) => {
+    const lic = r.license.toLowerCase();
+    const source: ImageSource = {
+      title: r.title?.slice(0, 120),
+      artist: cleanArtist(r.creator || ''),
+      license: lic === 'pdm' || lic === 'cc0' ? 'Public domain' : `CC ${lic.toUpperCase()} ${r.license_version || ''}`.trim(),
+      site: 'Openverse',
+      url: r.foreign_landing_url,
+    };
+    return { url: r.url, width: r.width!, height: r.height!, credit: creditLine(source), sourceUrl: r.foreign_landing_url, source };
+  });
 }
 
 export async function findImages(q: string): Promise<FoundImage[]> {
@@ -64,6 +78,7 @@ async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean;
     model: env.lessonModel,
     maxTokens: 1500,
     effort: 'low',
+    kind: 'image',
     system: 'You locate parts of objects in images for a teaching app. Reply with one JSON object and nothing else.',
     content: [
       { type: 'image', source: { type: 'url', url: img.url } },
@@ -99,7 +114,7 @@ export async function resolveImage(spec: { id: string; ref?: string; query: stri
       if (cx2 - cx1 < 2 || cy2 - cy1 < 2) continue;
       regions.push({ id: p.id, label: p.label, x: Math.round(ox + cx1 * s), y: Math.round(oy + cy1 * s), w: Math.round((cx2 - cx1) * s), h: Math.round((cy2 - cy1) * s) });
     }
-    return { type: 'image', id: spec.id, ref: spec.ref ?? spec.id, x: Math.round(ox), y: Math.round(oy), w: Math.round(iw), h: Math.round(ih), url: img.url, credit: img.credit, sourceUrl: img.sourceUrl, regions };
+    return { type: 'image', id: spec.id, ref: spec.ref ?? spec.id, x: Math.round(ox), y: Math.round(oy), w: Math.round(iw), h: Math.round(ih), url: img.url, credit: img.credit, sourceUrl: img.sourceUrl, source: img.source, regions };
   }
   return null;
 }

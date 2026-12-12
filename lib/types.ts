@@ -66,6 +66,8 @@ export interface ImageRegion {
   w: number;
   h: number;
 }
+export interface ImageSource { title?: string; artist?: string; license?: string; site: string; url?: string }
+
 export interface ImageEl extends ElBase {
   type: 'image';
   x: number;
@@ -76,6 +78,8 @@ export interface ImageEl extends ElBase {
   /** Short credit line, e.g. "Photo: Jane Doe, CC BY-SA 4.0, Wikimedia Commons". */
   credit?: string;
   sourceUrl?: string;
+  /** Where the image came from, for the source sheet. */
+  source?: ImageSource;
   regions: ImageRegion[];
 }
 export type BoardEl = PathEl | TextEl | MathEl | DotEl | ImageEl;
@@ -200,6 +204,9 @@ export interface ClientConfig {
   supabaseUrl?: string;
   supabaseKey?: string;
   packs: { credits: number; ghs: number; badge?: string }[];
+  /** WhatsApp help is set up (the number itself stays on the server). */
+  help?: boolean;
+  paystackPublicKey?: string;
 }
 
 export interface Profile {

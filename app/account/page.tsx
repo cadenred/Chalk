@@ -5,6 +5,7 @@ import { Icon } from '@/components/Icon';
 import { Menu } from '@/components/Menu';
 import { useApp } from '@/lib/client/app';
 
+const maskEmail = (e: string) => { const [u, d] = e.split('@'); return `${u.slice(0, 2)}•••@${d}`; };
 const mask = (p?: string | null) => {
   if (!p) return '';
   const d = p.replace(/\D/g, '');
@@ -30,8 +31,8 @@ export default function Account() {
         <div className="who">
           <span className="av ic"><Icon name="user" /></span>
           <div>
-            <b>{local ? 'This device' : me?.signedIn ? 'Your phone' : 'Not signed in'}</b>
-            <span>{local ? 'Local mode: no accounts or payments' : me?.signedIn ? mask(me.phone ?? null) : 'Sign in with your phone number'}</span>
+            <b>{local ? 'This device' : me?.signedIn ? (me.email ? 'Google account' : 'Your phone') : 'Not signed in'}</b>
+            <span>{local ? 'Local mode: no accounts or payments' : me?.signedIn ? (me.email ? maskEmail(me.email) : mask(me.phone ?? null)) : 'Continue with Google to start'}</span>
           </div>
         </div>
         {!local && me?.signedIn && me.unlimited && <p className="muted" style={{ margin: '14px 4px 0' }}>Unlimited lessons and questions.</p>}
@@ -42,14 +43,14 @@ export default function Account() {
           </div>
         )}
         {!local && (me?.signedIn
-          ? <Link className="btn pri" style={{ width: '100%' }} href="/credits">Buy credits</Link>
+          ? (me.unlimited ? <Link className="btn pri" style={{ width: '100%', marginTop: 18 }} href="/costs">Costs</Link> : <Link className="btn pri" style={{ width: '100%' }} href="/credits">Buy credits</Link>)
           : <Link className="btn pri" style={{ width: '100%', marginTop: 18 }} href="/login?next=/account">Sign in</Link>)}
       </div>
       <h2 className="sec">How credits work</h2>
       <ul className="rules">
         <li><span>Library lessons</span><span>Free</span></li>
         <li><span>The demo lesson</span><span>Free</span></li>
-        <li><span>Your first lessons</span><span>2 free</span></li>
+        <li><span>Your first lessons</span><span>{me?.signedIn ? 'Free on sign-up' : `${me?.freeLessons ?? 2} free`}</span></li>
         <li><span>New lesson you ask for</span><span>1 credit</span></li>
         <li><span>Questions during a lesson</span><span>Up to 10 included</span></li>
         <li><span>Packs</span><span>{packs.length ? packs.map((p) => `${p.credits} for GH₵ ${p.ghs}`).join(' · ') : 'One-time'}</span></li>

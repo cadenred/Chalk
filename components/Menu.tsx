@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { Icon } from './Icon';
+import { openHelp } from './Help';
 
 /** The floating + menu, pinned to the top-left. */
 export function Menu() {
@@ -33,6 +34,7 @@ export function Menu() {
           <span className="ic"><Icon name="resume" /></span>Resume{resume ? <em>Step {resume.step + 1}</em> : null}
         </Link>
         <Link tabIndex={open ? 0 : -1} href="/account"><span className="ic"><Icon name="user" /></span>Account</Link>
+        <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openHelp(); }}><span className="ic"><Icon name="help" /></span>Help</button>
       </nav>
       <button className="round silver fab" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={open ? 'close' : 'plus'} />

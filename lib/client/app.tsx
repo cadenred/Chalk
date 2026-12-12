@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ClientConfig } from '../types';
 import { setServerTts, initSpeech } from '../player/voice';
 
-export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; freeLessons: number | null; credits: number | null; unlimited?: boolean }
+export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; credits: number | null; unlimited?: boolean; welcome?: number }
 export interface ResumeItem { id: string; title: string; step: number; at?: string }
 
 interface AppCtx {
@@ -49,6 +49,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // A device id for the light one-free-allowance-per-device limit (hashed on the server).
+    if (!/(?:^|;\s*)chalk_dev=/.test(document.cookie)) {
+      let id = localStorage.getItem('chalk_dev');
+      if (!id) { id = crypto.randomUUID(); localStorage.setItem('chalk_dev', id); }
+      document.cookie = `chalk_dev=${id}; path=/; max-age=${60 * 60 * 24 * 365 * 5}; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
+    }
     initSpeech();
     fetch('/api/config').then((r) => r.json()).then((c: ClientConfig) => { setConfig(c); setServerTts(c.tts); }).catch(() => {});
     refreshMe();
@@ -90,21 +96,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
 /** One-time sheet after a new account is made: how many lessons they start with. */
 function Welcome({ me }: { me: Me | null }) {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    if (me?.signedIn && !me.unlimited && localStorage.getItem('chalk_welcome') === '1') setOn(true);
-    if (me?.unlimited) localStorage.removeItem('chalk_welcome');
-  }, [me]);
-  if (!on || !me) return null;
-  const n = me.freeLessons ?? 0;
-  const close = () => { localStorage.removeItem('chalk_welcome'); setOn(false); };
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => { if (me?.signedIn && !me.unlimited && me.welcome != null) setN(me.welcome); }, [me]);
+  if (n == null) return null;
+  const close = () => setN(null);
   return (
     <>
       <div className="scrim" onClick={close} />
       <div className="sheet" role="dialog" aria-label="Your lessons">
         <div className="grab" />
-        <h3 className="hand">You have {n} new lesson{n === 1 ? '' : 's'}</h3>
-        <p className="muted">Each new question you ask becomes a lesson and uses one. Lessons already in the library are yours to watch any time, as often as you like.</p>
+        {n > 0 ? (
+          <>
+            <h3 className="hand">You have {n} new lesson{n === 1 ? '' : 's'}</h3>
+            <p className="muted">Each new question you ask becomes a lesson and uses one. Lessons already in the library are yours to watch any time, as often as you like.</p>
+          </>
+        ) : (
+          <>
+            <h3 className="hand">Welcome to Chalk</h3>
+            <p className="muted">The free lessons on this phone were already used by another account. Library lessons are free to watch, and you can buy more lessons in Credits.</p>
+          </>
+        )}
         <div className="row"><button className="btn pri" onClick={close}>Got it</button></div>
       </div>
     </>

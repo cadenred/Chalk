@@ -1,7 +1,8 @@
 import { DEMO, DEMO_ID } from '@/lib/demo';
+import { usageScope } from '@/lib/server/usage';
 import { mode } from '@/lib/server/env';
 import { GenError, runStep } from '@/lib/server/generate';
-import { fail, ndjson, stepLines } from '@/lib/server/http';
+import { LIBRARY_CACHE, fail, ndjson, stepLines } from '@/lib/server/http';
 import { store, type LessonRow } from '@/lib/server/store';
 import { admin, currentUser } from '@/lib/server/supabase';
 import type { Line } from '@/lib/types';
@@ -16,7 +17,13 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * lesson that's still being written is generated now, streamed as it's written,
  * then saved, so the next viewer gets it from the library.
  */
-export async function GET(req: Request, { params }: { params: Promise<{ id: string; n: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string; n: string }> }) {
+  const { id } = await ctx.params;
+  // AI and voice usage made while handling this request is logged against the lesson
+  return usageScope({ kind: 'lesson', lessonId: id }, () => handle(req, ctx));
+}
+
+async function handle(req: Request, { params }: { params: Promise<{ id: string; n: string }> }) {
   const { id, n } = await params;
   const idx = parseInt(n, 10);
   if (!Number.isInteger(idx) || idx < 0 || idx > 20) return fail(400, 'Bad step.');
@@ -27,7 +34,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     return ndjson(async (emit) => {
       if (idx === 0) emit({ type: 'outline', ...DEMO.outline });
       stepLines(st).forEach(emit);
-    });
+    }, undefined, LIBRARY_CACHE);
   }
 
   const lesson = await store.getLesson(id);
@@ -45,7 +52,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   };
 
   const existing = await store.getStep(lesson.id, idx);
-  if (existing?.status === 'ready' && existing.data) return ndjson(async (emit) => sendStored(emit, existing.data));
+  if (existing?.status === 'ready' && existing.data) return ndjson(async (emit) => sendStored(emit, existing.data), undefined, lesson.status === 'complete' ? LIBRARY_CACHE : undefined);
   if (!isOwner) return fail(404, 'This step is not ready yet.');
   if (lesson.status === 'failed') {
     // the owner can try again (step 1 failing marks the whole lesson failed and refunds it)

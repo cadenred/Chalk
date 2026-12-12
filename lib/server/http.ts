@@ -5,7 +5,7 @@ export const json = (body: unknown, status = 200) => Response.json(body, { statu
 export const fail = (status: number, error: string, code?: string) => json({ error, code: code ?? String(status) }, status);
 
 /** NDJSON streaming response. `run` emits lines; thrown errors become an error line. */
-export function ndjson(run: (emit: (l: Line) => void, signal: AbortSignal) => Promise<void>, req?: Request) {
+export function ndjson(run: (emit: (l: Line) => void, signal: AbortSignal) => Promise<void>, req?: Request, cache?: string) {
   const enc = new TextEncoder();
   const ac = new AbortController();
   req?.signal.addEventListener('abort', () => ac.abort());
@@ -25,8 +25,11 @@ export function ndjson(run: (emit: (l: Line) => void, signal: AbortSignal) => Pr
     },
     cancel() { ac.abort(); },
   });
-  return new Response(stream, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' } });
+  return new Response(stream, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': cache || 'no-store', 'x-accel-buffering': 'no' } });
 }
+
+/** Finished library steps never change: let Vercel's CDN serve them, and browsers keep them briefly. */
+export const LIBRARY_CACHE = 'public, max-age=300, s-maxage=604800, stale-while-revalidate=2592000';
 
 /** Lines for a stored step, in stream order. */
 export function stepLines(step: Step): Line[] {

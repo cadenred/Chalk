@@ -22,6 +22,15 @@ export const env = {
   ownerPhones: e('OWNER_PHONES').split(',').map((s) => s.replace(/\D/g, '').replace(/^0/, '233')).filter(Boolean),
   // If set, an owner number can only be registered with this password (stops someone else claiming it first).
   ownerPassword: e('OWNER_PASSWORD'),
+  // Owner Google accounts (comma-separated emails): unlimited, like OWNER_PHONES.
+  ownerEmails: e('OWNER_EMAILS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
+  // Free lessons a new account gets, and how many new accounts one network (IP) can claim them for per day.
+  signupFree: parseInt(e('CHALK_SIGNUP_FREE') || '2', 10),
+  signupsPerIpDay: parseInt(e('CHALK_SIGNUPS_PER_IP_DAY') || '3', 10),
+  // Help sheet's WhatsApp contact. Server only: the number never reaches the page.
+  whatsappNumber: e('WHATSAPP_NUMBER').replace(/\D/g, '').replace(/^0/, '233'),
+  // Paystack public key (pk_...). Safe in the browser; the MoMo flow itself only needs the secret key.
+  paystackPublic: e('NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY'),
   siteUrl: e('NEXT_PUBLIC_SITE_URL') || 'http://localhost:3000',
   fakeAi: e('CHALK_FAKE_AI') === '1',
   freeLessons: parseInt(e('CHALK_FREE_LESSONS') || '2', 10),
@@ -39,12 +48,19 @@ export const provider: 'claude' | 'gemini' = (() => {
 })();
 export const aiOn = env.fakeAi || (provider === 'gemini' ? !!env.geminiKey : !!env.anthropicKey);
 
-/** Credit packs. Prices are placeholders: change them here. */
-export const PACKS = [
-  { credits: 5, ghs: 10 },
-  { credits: 15, ghs: 25 },
-  { credits: 40, ghs: 60, badge: 'Best value' },
-];
+/**
+ * Credit packs, from CHALK_PACKS as "credits:cedis" pairs, e.g. "5:10,15:25,40:60".
+ * Change prices in Vercel's env settings and redeploy; no code change. The biggest pack gets "Best value".
+ */
+export const PACKS: { credits: number; ghs: number; badge?: string }[] = (() => {
+  const raw = e('CHALK_PACKS') || '5:10,15:25,40:60';
+  const list = raw.split(',').map((p) => p.split(':').map((x) => Number(x.trim())))
+    .filter(([c, g]) => Number.isInteger(c) && c > 0 && g > 0 && g <= 10000)
+    .map(([credits, ghs]) => ({ credits, ghs } as { credits: number; ghs: number; badge?: string }));
+  const packs = list.length ? list : [{ credits: 5, ghs: 10 }, { credits: 15, ghs: 25 }, { credits: 40, ghs: 60 }];
+  if (packs.length > 1) packs[packs.length - 1].badge = 'Best value';
+  return packs;
+})();
 
 export function clientConfig(): ClientConfig {
   return {
@@ -56,5 +72,7 @@ export function clientConfig(): ClientConfig {
     supabaseUrl: mode === 'full' ? env.supabaseUrl : undefined,
     supabaseKey: mode === 'full' ? env.supabaseKey : undefined,
     packs: PACKS,
+    help: !!env.whatsappNumber,
+    paystackPublicKey: env.paystackPublic || undefined,
   };
 }

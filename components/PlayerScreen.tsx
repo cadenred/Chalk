@@ -8,7 +8,9 @@ import { Player, type PlayerView } from '@/lib/player/player';
 import { DemoSource, NetSource } from '@/lib/player/sources';
 import { unlockAudio } from '@/lib/player/voice';
 import { DEMO_ID } from '@/lib/demo';
-import type { LessonMeta } from '@/lib/types';
+import type { ImageSource, LessonMeta } from '@/lib/types';
+import { imageSource } from '@/lib/credit';
+import { HelpButton } from './Help';
 import { Icon } from './Icon';
 import { OutlineSheet } from './OutlineSheet';
 
@@ -22,7 +24,8 @@ function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
   useEffect(() => {
     if (t) {
       setShown(t); setOut(false); setSlow(false);
-      const h = setTimeout(() => setSlow(true), 12000);
+      if (t.slow === '') return;
+      const h = setTimeout(() => setSlow(true), t.low ? 10000 : 12000);
       return () => clearTimeout(h);
     }
     setOut(true);
@@ -31,7 +34,7 @@ function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t?.key]);
   if (!shown) return null;
-  const text = slow ? 'Taking longer than usual' : shown.text;
+  const text = slow ? (shown.slow || 'Taking longer than usual') : shown.text;
   return (
     <div className={'think' + (shown.low ? ' low' : '') + (out ? ' out' : '')} role="status" aria-live="polite">
       <div className="bub"><i /><i /><i /></div>
@@ -59,6 +62,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   const [scrubAt, setScrubAt] = useState<{ i: number; f: number } | null>(null);
   const lastTap = useRef<{ t: number; side: number } | null>(null);
   const [skipFx, setSkipFx] = useState<{ side: number; key: number } | null>(null);
+  const [srcSheet, setSrcSheet] = useState<ImageSource | null>(null);
   const holding = useRef(false);
 
   /* load lesson metadata */
@@ -225,6 +229,10 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
     const g = gest.current, eng = engineRef.current, p = P();
     gest.current = null;
     if (!g || !eng || !p) return;
+    if (!g.lasso) {
+      const img = eng.sourceAt(e.clientX, e.clientY);
+      if (img) { lastTap.current = null; setSrcSheet(imageSource(img)); return; }
+    }
     const known = (r: string) => !!p.labelFor(r);
     let ref: string | null;
     if (g.lasso) {
@@ -281,6 +289,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
         <div className="tt">
           <b>{v?.title || meta?.title || ' '}</b>
         </div>
+        <HelpButton />
         <button className="round" aria-label="Share lesson" onClick={share}><Icon name="share" /></button>
         <button className="round" aria-label={muted ? 'Sound off' : 'Sound on'} onClick={toggleMute}><Icon name={muted ? 'mute' : 'sound'} /></button>
       </div>
@@ -368,6 +377,17 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   )}
                 </>
               )}
+              {!needStart && card?.kind === 'askfail' && (
+                <>
+                  <h3>Couldn&rsquo;t get an answer</h3>
+                  <p className="askq">&ldquo;{card.question}&rdquo;</p>
+                  <p className="small detail">{card.message}</p>
+                  <div className="row">
+                    <button className="btn" onClick={() => P()?.dismissAsk()}>Back to lesson</button>
+                    <button className="btn pri" onClick={() => P()?.retryAsk()}>Ask again</button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -393,6 +413,24 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
         <button className="tb" onClick={() => setOutlineOpen(true)}>Outline</button>
         <button className="round" aria-label="Type a question" onClick={typeQ} disabled={!v || v.step < 0}><Icon name="keyboard" /></button>
       </div>
+      {srcSheet && (
+        <>
+          <div className="scrim" onClick={() => setSrcSheet(null)} />
+          <div className="sheet" role="dialog" aria-label="Image source">
+            <div className="grab" />
+            <h3>{srcSheet.title || 'Image'}</h3>
+            <ul className="rules srcinfo">
+              <li><span>Artist</span><span>{srcSheet.artist || 'Unknown'}</span></li>
+              {srcSheet.license && <li><span>Licence</span><span>{srcSheet.license}</span></li>}
+              <li><span>From</span><span>{srcSheet.site}</span></li>
+            </ul>
+            <div className="row">
+              <button className="btn" onClick={() => setSrcSheet(null)}>Close</button>
+              {srcSheet.url && <a className="btn pri" href={srcSheet.url} target="_blank" rel="noopener noreferrer">Open on {srcSheet.site === 'Openverse' ? 'Openverse' : 'Wikimedia'}</a>}
+            </div>
+          </div>
+        </>
+      )}
       <OutlineSheet open={outlineOpen} rows={v?.rows || []} onClose={() => setOutlineOpen(false)}
         onPick={(i) => {
           setOutlineOpen(false);

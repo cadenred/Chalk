@@ -3,6 +3,7 @@ import 'server-only';
 import type { Seg, SegAudio } from '../types';
 import { speakable } from '../player/voice';
 import { env } from './env';
+import { logUsage } from './usage';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -30,6 +31,7 @@ export async function synthesize(text: string, marks: number[]): Promise<{ audio
     console.error('[chalk] TTS failed', res.status, (await res.text()).slice(0, 300));
     return null;
   }
+  logUsage({ provider: 'google-tts', model: env.ttsVoice, ttsChars: text.length, kind: 'tts' });
   const j = (await res.json()) as { audioContent: string; timepoints?: { markName: string; timeSeconds: number }[] };
   const out: Record<string, number> = { 0: 0 };
   for (const t of j.timepoints || []) out[t.markName.replace(/^w/, '')] = t.timeSeconds;

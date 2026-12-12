@@ -1,6 +1,7 @@
 import 'server-only';
 import type Anthropic from '@anthropic-ai/sdk';
 import { env } from './env';
+import { logUsage } from './usage';
 import type { ToolDef } from './ai';
 
 /**
@@ -55,6 +56,13 @@ async function call(path: string, body: Record<string, unknown>, signal?: AbortS
   return res;
 }
 
+interface UsageMeta { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number; cachedContentTokenCount?: number; toolUsePromptTokenCount?: number }
+function geminiUsage(u: UsageMeta | undefined, kind?: string) {
+  if (!u) return;
+  const cached = u.cachedContentTokenCount ?? 0;
+  logUsage({ provider: 'gemini', model: env.geminiModel, input: (u.promptTokenCount ?? 0) + (u.toolUsePromptTokenCount ?? 0) - cached, output: u.candidatesTokenCount ?? 0, thinking: u.thoughtsTokenCount ?? 0, cached, kind });
+}
+
 function checkFinish(reason?: string) {
   if (reason === 'MAX_TOKENS') console.warn('[chalk] gemini hit the output limit; the step may be cut short');
   if (reason && ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(reason)) throw new Error('The model declined this request.');
@@ -90,6 +98,7 @@ export async function geminiStream(opts: {
     const dec = new TextDecoder();
     let buf = '';
     let finish: string | undefined;
+    let usage: UsageMeta | undefined;
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -99,8 +108,9 @@ export async function geminiStream(opts: {
         const line = buf.slice(0, i).trim();
         buf = buf.slice(i + 1);
         if (!line.startsWith('data:')) continue;
-        let j: { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; promptFeedback?: { blockReason?: string } };
+        let j: { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; promptFeedback?: { blockReason?: string }; usageMetadata?: UsageMeta };
         try { j = JSON.parse(line.slice(5)); } catch { continue; }
+        if (j.usageMetadata) usage = j.usageMetadata;
         if (j.promptFeedback?.blockReason) throw new Error('The model declined this request.');
         const c = j.candidates?.[0];
         if (c?.finishReason) finish = c.finishReason;
@@ -110,6 +120,7 @@ export async function geminiStream(opts: {
         }
       }
     }
+    geminiUsage(usage);
     checkFinish(finish);
     const calls = parts.filter((p) => p.functionCall);
     if (!calls.length) return;
@@ -137,7 +148,7 @@ async function imagePart(url: string): Promise<Part | null> {
   } catch { return null; }
 }
 
-export async function geminiQuick(opts: { system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high' }) {
+export async function geminiQuick(opts: { system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; kind?: string }) {
   const parts: Part[] = [];
   if (typeof opts.content === 'string') parts.push({ text: opts.content });
   else for (const b of opts.content) {
@@ -149,7 +160,8 @@ export async function geminiQuick(opts: { system: string; content: Anthropic.Con
     contents: [{ role: 'user', parts }],
     generationConfig: { maxOutputTokens: opts.maxTokens ?? 4000, ...thinking(opts.effort) },
   });
-  const j = (await res.json()) as { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[] };
+  const j = (await res.json()) as { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; usageMetadata?: UsageMeta };
+  geminiUsage(j.usageMetadata, opts.kind);
   checkFinish(j.candidates?.[0]?.finishReason);
   return (j.candidates?.[0]?.content?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('');
 }

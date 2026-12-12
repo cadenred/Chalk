@@ -1,4 +1,5 @@
 import { generateAside } from '@/lib/server/asides';
+import { usageScope } from '@/lib/server/usage';
 import { aiOn } from '@/lib/server/env';
 import { fail, ndjson, readJson } from '@/lib/server/http';
 import { lessonContext } from '@/lib/server/lessonctx';
@@ -8,7 +9,13 @@ import { store } from '@/lib/server/store';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  // AI and voice usage made while handling this request is logged against the lesson
+  return usageScope({ kind: 'simpler', lessonId: id }, () => handle(req, ctx));
+}
+
+async function handle(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await readJson(req);
   const idx = Number(body?.step);

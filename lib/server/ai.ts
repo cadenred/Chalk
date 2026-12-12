@@ -2,6 +2,13 @@ import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
 import { env, provider } from './env';
 import { geminiQuick, geminiStream } from './gemini';
+import { logUsage } from './usage';
+
+function claudeUsage(model: string, u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | undefined, kind?: string) {
+  if (!u) return;
+  // input_tokens excludes cached reads/writes; count writes as input and reads as cached
+  logUsage({ provider: 'claude', model, input: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0, cached: u.cache_read_input_tokens ?? 0, kind });
+}
 
 let _client: Anthropic | null = null;
 export function claude() {
@@ -47,6 +54,7 @@ export async function streamWithTools(opts: {
     );
     stream.on('text', (d) => opts.onText(d));
     const msg = await stream.finalMessage();
+    claudeUsage(msg.model || opts.model, msg.usage);
     if (msg.stop_reason === 'refusal') throw new Error('The model declined this request.');
     if (msg.stop_reason !== 'tool_use') return msg;
     const uses = msg.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
@@ -69,7 +77,7 @@ export async function streamWithTools(opts: {
 }
 
 /** One-shot JSON-ish text reply. */
-export async function quickText(opts: { model: string; system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high' }) {
+export async function quickText(opts: { model: string; system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; kind?: string }) {
   if (provider === 'gemini') return geminiQuick(opts);
   const msg = await claude().messages.create({
     model: opts.model,
@@ -78,6 +86,7 @@ export async function quickText(opts: { model: string; system: string; content: 
     messages: [{ role: 'user', content: opts.content }],
     ...(opts.effort ? { output_config: { effort: opts.effort } } : {}),
   });
+  claudeUsage(msg.model || opts.model, msg.usage, opts.kind);
   return msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
 }
 

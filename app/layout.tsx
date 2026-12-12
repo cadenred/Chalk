@@ -3,6 +3,7 @@ import localFont from 'next/font/local';
 import 'katex/dist/katex.min.css';
 import './globals.css';
 import { AppProvider } from '@/lib/client/app';
+import { HelpButton, HelpSheet } from '@/components/Help';
 
 // Bundled locally (SIL Open Font License) so dev and build never need to reach Google Fonts.
 const caveat = localFont({ src: './fonts/caveat.woff2', weight: '400 700', variable: '--font-caveat', display: 'swap' });
@@ -21,7 +22,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={caveat.variable}>
       <body>
-        <AppProvider>{children}</AppProvider>
+        <AppProvider>
+          {children}
+          <HelpButton corner />
+          <HelpSheet />
+        </AppProvider>
       </body>
     </html>
   );

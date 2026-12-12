@@ -20,6 +20,7 @@ function Credits() {
   const poll = useRef<number>(0);
   useEffect(() => () => clearInterval(poll.current), []);
   useEffect(() => { if (me?.phone && !phone) setPhone(me.phone.replace(/^\+?233/, '0')); }, [me, phone]);
+  useEffect(() => { if (config?.packs?.length && pack >= config.packs.length) setPack(config.packs.length - 1); }, [config, pack]);
 
   const packs = config?.packs || [];
   const p = packs[pack];
@@ -83,11 +84,11 @@ function Credits() {
       <div className="sp">
         <h4>Your balance</h4>
         <div className="bal">{me ? bal : '…'}</div>
+        {!me?.unlimited && !me?.local && <>
         <h4>Pick a pack</h4>
         {packs.map((k, i) => (
           <button key={i} className={'pack' + (i === pack ? ' sel' : '')} onClick={() => setPack(i)} aria-pressed={i === pack}>
-            {k.badge && <span className="badge">{k.badge}</span>}
-            <span className="r" /><span className="t">{k.credits} lessons</span><span className="p">GH₵ {k.ghs}</span>
+            <span className="r" /><span className="t">{k.credits} lessons{k.badge && <span className="badge">{k.badge}</span>}</span><span className="p">GH₵ {k.ghs}</span>
           </button>
         ))}
         <div className="seg" role="radiogroup" aria-label="Network">
@@ -103,6 +104,7 @@ function Credits() {
           <button className="btn blk paybtn" onClick={pay} disabled={busy || !p}>{p ? `Pay GH₵ ${p.ghs}` : 'Pay'}</button>
         )}
         <div className="payst" aria-live="polite">{status?.text}{status?.dots && <> <span className="dots"><i /><i /><i /></span></>}</div>
+        </>}
       </div>
     </main>
   );

@@ -6,9 +6,8 @@ import { loginEmail, toE164 } from '@/lib/phone';
 export const dynamic = 'force-dynamic';
 
 /**
- * Create a phone + password account (no SMS). The browser then signs in with the password.
- * Phone numbers aren't verified, so anyone can register an unclaimed number; owner numbers
- * can be locked to OWNER_PASSWORD.
+ * Create a phone + password account for an owner number (OWNER_PHONES), locked to OWNER_PASSWORD.
+ * Everyone else signs up with Google. Existing phone accounts can still sign in.
  */
 export async function POST(req: Request) {
   if (mode !== 'full') return fail(400, 'Accounts are off on this server.');
@@ -17,7 +16,9 @@ export async function POST(req: Request) {
   const password = typeof body?.password === 'string' ? body.password : '';
   if (!phone) return fail(400, 'Enter your phone number, e.g. 024 123 4567.');
   if (password.length < 6 || password.length > 72) return fail(400, 'Use a password of at least 6 characters.');
-  if (isOwnerPhone(phone) && env.ownerPassword && password !== env.ownerPassword) return fail(403, 'Wrong password.');
+  // New accounts sign up with Google. Phone + password is kept only for owner numbers.
+  if (!isOwnerPhone(phone)) return fail(403, 'New accounts use Continue with Google.', 'google_only');
+  if (env.ownerPassword && password !== env.ownerPassword) return fail(403, 'Wrong password.');
 
   const { data, error } = await admin().auth.admin.createUser({
     email: loginEmail(phone),
@@ -30,6 +31,6 @@ export async function POST(req: Request) {
     console.error('[chalk] register', error);
     return fail(500, 'Could not create the account.');
   }
-  await admin().from('profiles').upsert({ id: data.user.id, phone }, { onConflict: 'id' });
+  await admin().from('profiles').upsert({ id: data.user.id, phone, free_claimed: true }, { onConflict: 'id' });
   return json({ created: true });
 }

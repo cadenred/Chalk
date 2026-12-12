@@ -96,6 +96,8 @@ export function applyLine(live: LiveStep, l: Line, h: StreamHandlers = {}) {
 export class LiveSegs {
   segs: Seg[] = [];
   complete = false;
+  /** The server answered and is writing (headers arrived). */
+  started = false;
   error: string | null = null;
   errorCode: string | null = null;
   private listeners = new Set<() => void>();
@@ -113,6 +115,7 @@ export async function streamSegs(url: string, body: unknown, out: LiveSegs) {
       try { const j = await res.json(); msg = j.error || msg; code = j.code; } catch { /* ignore */ }
       out.error = msg; out.errorCode = code ?? String(res.status); out.emit(); return;
     }
+    out.started = true; out.emit();
     for await (const l of readLines(res)) {
       if (l.type === 'seg') out.segs.push({ say: l.say, do: l.do || [], audio: l.audio });
       else if (l.type === 'end') out.complete = true;
@@ -120,7 +123,10 @@ export async function streamSegs(url: string, body: unknown, out: LiveSegs) {
       out.emit();
     }
   } catch (e) {
-    out.error = e instanceof Error ? e.message : 'Network error';
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    out.error = offline ? "You're offline." : 'The connection dropped.';
+    out.errorCode = offline ? 'offline' : 'net';
+    void e;
   }
   out.complete = true;
   out.emit();

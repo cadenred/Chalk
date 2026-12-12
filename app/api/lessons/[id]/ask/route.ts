@@ -1,4 +1,5 @@
 import { generateAside } from '@/lib/server/asides';
+import { usageScope } from '@/lib/server/usage';
 import { aiOn, env, mode } from '@/lib/server/env';
 import { fail, ndjson, readJson, str } from '@/lib/server/http';
 import { lessonContext } from '@/lib/server/lessonctx';
@@ -9,7 +10,13 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /** A spoken question in the middle of a lesson. Signed-in users get a set number per lesson. */
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  // AI and voice usage made while handling this request is logged against the lesson
+  return usageScope({ kind: 'ask', lessonId: id }, () => handle(req, ctx));
+}
+
+async function handle(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const body = await readJson(req);
   const question = str(body?.question, 400);
@@ -22,7 +29,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const user = await currentUser();
     if (!user) return fail(401, 'Sign in to ask questions.');
     const { count } = await admin().from('questions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('lesson_id', id);
-    if ((count ?? 0) >= env.asksPerLesson) return fail(429, `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
+    if (!user.owner && (count ?? 0) >= env.asksPerLesson) return fail(429, `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
     await admin().from('questions').insert({ user_id: user.id, lesson_id: id, question });
   }
   const said = (Array.isArray(body?.said) ? body!.said : []).map((s) => str(s, 400)).slice(-8);

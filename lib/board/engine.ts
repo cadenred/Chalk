@@ -1,6 +1,7 @@
 /* The board: renders elements into an SVG and runs scene commands.
  * Every drawn group carries data-id and data-ref so taps and circles can be
  * mapped back to what was said about them. */
+import { creditLine, imageSource } from '../credit';
 import katex from 'katex';
 import type { BoardEl, Cmd, ImageEl, TextEl } from '../types';
 import { BOARD_H, BOARD_W } from '../types';
@@ -500,6 +501,15 @@ export class BoardEngine {
     }
     return fo;
   }
+  private images = new Map<string, ImageEl>();
+  /** The image whose source button is under this screen point, if any. */
+  sourceAt(clientX: number, clientY: number): ImageEl | null {
+    for (const n of document.elementsFromPoint(clientX, clientY)) {
+      const b = (n as Element).closest?.('.srcbtn');
+      if (b) return this.images.get(b.getAttribute('data-src') || '') ?? null;
+    }
+    return null;
+  }
   private mkImage(e: ImageEl, g: SVGGElement, instant: boolean) {
     el('rect', { x: e.x, y: e.y, width: e.w, height: e.h, class: 'hitr' }, g);
     const im = el('image', { x: e.x, y: e.y, width: e.w, height: e.h, preserveAspectRatio: 'xMidYMid meet', href: e.url }, g);
@@ -508,9 +518,19 @@ export class BoardEngine {
       const rr = el('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'hitr region', 'data-region': r.id }, g);
       rr.setAttribute('aria-label', r.label);
     }
-    if (e.credit) {
+    if (e.credit || e.sourceUrl || e.source) {
+      // plain, untappable credit line under the image
+      const line = creditLine(imageSource(e));
       const c = el('text', { x: e.x + e.w, y: Math.min(BOARD_H - 4, e.y + e.h + 12), class: 'credit', 'text-anchor': 'end' }, g);
-      c.textContent = e.credit.length > 70 ? e.credit.slice(0, 68) + '…' : e.credit;
+      c.textContent = line.length > 70 ? line.slice(0, 68) + '…' : line;
+      // small "i" in the image's top-right corner with its own tap zone: opens the source sheet
+      const bx = e.x + e.w - 15, by = e.y + 15;
+      const b = el('g', { class: 'srcbtn', 'data-src': e.id, role: 'button', 'aria-label': 'Image source' }, g);
+      el('rect', { x: bx - 17, y: by - 17, width: 34, height: 34, class: 'srchit' }, b);
+      el('circle', { cx: bx, cy: by, r: 10 }, b);
+      const t = el('text', { x: bx, y: by + 4.5, 'text-anchor': 'middle' }, b);
+      t.textContent = 'i';
+      this.images.set(e.id, e);
     }
     if (!instant) this.fadeIn(g);
   }

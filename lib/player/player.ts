@@ -31,7 +31,8 @@ export type Card =
   | { kind: 'recap'; chapter: number; title: string; items: string[]; cur: number; last: boolean }
   | { kind: 'break'; long: boolean }
   | { kind: 'end'; live: boolean }
-  | { kind: 'error'; message: string; code: string; step?: number; detail?: string };
+  | { kind: 'error'; message: string; code: string; step?: number; detail?: string }
+  | { kind: 'askfail'; question: string; message: string };
 
 export interface OutlineRow { idx: number; chapter: number; chapterTitle: string; title: string; state: 'cur' | 'done' | 'ready' | 'prep'; secs?: number }
 
@@ -50,7 +51,7 @@ export interface PlayerView {
   card: Card;
   rows: OutlineRow[];
   /** The waiting bubble: shown while something is being written and nothing is playing. */
-  thinking: { text: string; key: string; low?: boolean } | null;
+  thinking: { text: string; key: string; low?: boolean; slow?: string } | null;
 }
 
 export interface PlayerOpts {
@@ -375,7 +376,18 @@ export class Player {
     // write ahead: the next step starts writing as soon as this one starts playing
     if (i + 1 < this.view.stepCount || this.view.stepCount === 0) {
       const nx = this.src.getStep(i + 1);
-      nx.on(() => this.refresh());
+      const warmed = new Set<string>();
+      // fetch the next step's narration ahead of time, so it's cached (and plays at once) when we get there
+      const warm = () => {
+        const nc = typeof navigator !== 'undefined' ? (navigator as Navigator & { connection?: { saveData?: boolean } }).connection : undefined;
+        if (nc?.saveData) return;
+        for (const sg of nx.step.segs) {
+          const src = sg.audio?.src;
+          if (src && !src.startsWith('data:') && !warmed.has(src)) { warmed.add(src); fetch(src).catch(() => {}); }
+        }
+      };
+      nx.on(() => { this.refresh(); warm(); });
+      warm();
     }
     this.refresh();
   }
@@ -582,15 +594,30 @@ export class Player {
     this.refresh();
   }
 
-  private runAside(src: LiveSegs, label: string, ref: string | undefined, resumeAfter: boolean) {
+  private askSeq = 0;
+  private pendingAsk: { q: string; resume: boolean } | null = null;
+  private onlineOff: (() => void) | null = null;
+
+  private runAside(src: LiveSegs, label: string, ref: string | undefined, resumeAfter: boolean, question?: string) {
     if (this.view.step < 0 || !this.main) return;
     this.aside?.stop();
     this.main.pause();
+    // Three-dot bubble while the answer is on its way: Thinking, then Drawing the answer.
+    const key = `aside:${++this.askSeq}`;
+    let waiting = true;
+    const think = () => {
+      if (!waiting || this.aside !== tr) return;
+      const text = src.started ? 'Drawing the answer' : 'Thinking';
+      this.set({ thinking: { text, key: `${key}:${text}`, low: true, slow: 'Still thinking, your connection seems slow' } });
+    };
+    const stopThink = () => { if (waiting) { waiting = false; offS(); if (this.view.thinking?.key.startsWith(key)) this.set({ thinking: null }); } };
+    const offS = src.on(() => { if (src.segs.length || src.error) stopThink(); else think(); });
     const st = this.currentStep();
     this.b.openPanel(this.b.panelFor(ref, st?.panel ?? 288));
     this.asideResume = resumeAfter;
     this.set({ asideLabel: label, caption: '', captionAside: true });
     const done = () => {
+      stopThink();
       if (this.aside !== tr) return;
       this.b.closePanel();
       this.aside = null;
@@ -608,14 +635,60 @@ export class Player {
       onSeg: (_k, _n, seg) => this.set({ caption: seg.say, captionAside: true }),
       onDone: () => setTimeout(done, 900),
       onError: (m, c) => {
+        stopThink();
         if (c === '401') this.o.onNeed?.('auth', m);
         else if (c === '402') this.o.onNeed?.('credits', m);
+        if (question && (c === 'offline' || (c === 'net' && typeof navigator !== 'undefined' && !navigator.onLine))) {
+          // close the aside without resuming, then wait for the connection and ask again
+          this.aside = null; this.b.closePanel(); this.set({ asideLabel: null });
+          this.queueOffline(question, resumeAfter);
+          return;
+        }
+        if (question && c !== '401' && c !== '402') {
+          this.aside = null; this.b.closePanel();
+          this.asideResume = resumeAfter;
+          this.set({ asideLabel: null, caption: '', card: { kind: 'askfail', question, message: m } });
+          this.refresh();
+          return;
+        }
         this.set({ caption: m, captionAside: true });
         setTimeout(done, 2200);
       },
     });
     this.aside = tr;
     tr.start();
+    if (waiting && !src.segs.length) think();
+    this.refresh();
+  }
+
+  /** Offline when asking: hold the question and send it as soon as the connection is back. */
+  private queueOffline(q: string, resume: boolean) {
+    this.pendingAsk = { q, resume };
+    this.set({ caption: '', thinking: { text: "You're offline. I'll ask as soon as you're back", key: 'offline', low: true, slow: '' } });
+    if (this.onlineOff) return;
+    const h = () => {
+      this.onlineOff?.(); this.onlineOff = null;
+      const p = this.pendingAsk; this.pendingAsk = null;
+      if (this.view.thinking?.key === 'offline') this.set({ thinking: null });
+      if (p && !this.destroyed) { this.holdWasPlaying = p.resume; this.ask(p.q); }
+    };
+    window.addEventListener('online', h);
+    this.onlineOff = () => window.removeEventListener('online', h);
+  }
+
+  /** "Couldn't get an answer" card: Ask again. */
+  retryAsk() {
+    const c = this.view.card;
+    if (!c || c.kind !== 'askfail') return;
+    this.set({ card: null });
+    this.holdWasPlaying = this.asideResume;
+    this.ask(c.question);
+  }
+  /** "Couldn't get an answer" card: Back to lesson. */
+  dismissAsk() {
+    if (this.view.card?.kind !== 'askfail') return;
+    this.set({ card: null });
+    if (this.asideResume && this.main && !this.main.done) this.main.resume();
     this.refresh();
   }
 
@@ -641,9 +714,10 @@ export class Player {
     const resume = this.holdWasPlaying ?? this.mainPlaying();
     this.holdWasPlaying = null;
     if (!st) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) { this.main?.pause(); this.refresh(); this.queueOffline(question, resume); return; }
     const said = st.segs.slice(0, (this.main?.i ?? 0) + 1).map((s) => s.say);
     const segs = this.src.ask(st, question, { lessonTitle: this.view.title, stepTitle: st.title, said, board: this.b.summary(this.allRefs()) });
-    this.runAside(segs, 'You asked: ' + question, undefined, resume);
+    this.runAside(segs, `“${question}”`, undefined, resume, question);
   }
 
   /** All ref labels known so far (refs persist on the board across steps). */
@@ -700,6 +774,7 @@ export class Player {
   }
   destroy() {
     this.destroyed = true;
+    this.onlineOff?.(); this.onlineOff = null;
     this.stopTracks();
     this.stepOff?.();
     this.waitOff?.();
