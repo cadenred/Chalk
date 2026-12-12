@@ -14,6 +14,7 @@ export async function GET(req: Request) {
   const read = async (): Promise<Prof | null> => {
     const r = await admin().from('profiles').select(COLS + ',study,onboarded_at').eq('id', u.id).maybeSingle();
     if (!r.error) return r.data as unknown as Prof | null;
+    console.error('[chalk] profile read without onboarding columns (run migration 0005):', r.error.message);
     const r2 = await admin().from('profiles').select(COLS).eq('id', u.id).maybeSingle();
     return r2.data ? { ...(r2.data as unknown as Prof), onboarded_at: 'n/a' } : null;
   };

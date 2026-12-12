@@ -102,6 +102,8 @@ export function Onboarding({ me, config, onDone }: { me: Me | null; config: Clie
   }
 
   const free = me?.freeLessons ?? 0;
+  // Free lessons are once per device: a second account on the same phone starts with none.
+  const needsPlan = !local && !!me?.signedIn && !me.unlimited && !me.pass && free <= 0 && (me.credits ?? 0) <= 0;
   const examples = (studyById(study) ?? STUDIES[STUDIES.length - 1]).examples;
 
   return (
@@ -163,9 +165,9 @@ export function Onboarding({ me, config, onDone }: { me: Me | null; config: Clie
                 <Icon name="mic" />
               </button>
             </form>
-            <p className="onb-err" aria-live="polite">{err}</p>
+            <p className="onb-err" aria-live="polite">{err || (needsPlan ? 'The free lessons on this device were already used, so this one needs a plan. Library lessons stay free.' : '')}</p>
             <button className="onb-go" onClick={() => teach(text)} disabled={busy}>
-              {busy ? <>Starting <span className="dots"><i /><i /><i /></span></> : 'Teach me'}
+              {busy ? <>Starting <span className="dots"><i /><i /><i /></span></> : needsPlan ? 'Teach me (see plans)' : 'Teach me'}
             </button>
           </section>
         )}

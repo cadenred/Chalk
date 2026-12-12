@@ -496,3 +496,11 @@ html[data-theme="light"] .onb-art.line { background: transparent; padding: 0; }
   .onb h1 b { font-size: 42px; }
 }
 @media (max-height: 640px) { .onb h1 b { font-size: 32px; } .onb-sub { display: none; } }
+
+/* Account: delete row, monochrome (no red), set apart at the bottom */
+.rows.danger { margin-top: 26px; background: transparent; }
+.rows.danger li > button { justify-content: center; color: var(--dim); font-weight: 600; }
+.rows.danger li > button:hover { background: var(--panel); color: var(--ink); }
+.sheet .field { display: block; margin: 14px 0 4px; }
+.sheet .field input { background: var(--panel2); color: var(--ink); }
+.sheet .field input::placeholder { color: var(--faint); }

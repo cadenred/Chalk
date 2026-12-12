@@ -36,6 +36,7 @@ export const TtsBody = z.object({
 export const ChargeBody = z.object({ plan: text(40), provider: text(20), phone: text(20) });
 export const OtpBody = z.object({ reference: z.string().regex(/^chalk_[a-f0-9]{20}$/), otp: z.string().regex(/^\d{3,10}$/) });
 export const OnboardBody = z.object({ study: z.enum(STUDY_IDS).nullable().optional() });
+export const DeleteBody = z.object({ confirm: z.literal('DELETE') });
 export const RegisterBody = z.object({ phone: text(30), password: z.string().min(6).max(72) });
 
 /** Parse the JSON body with a schema. Returns the data, or a 400 Response with a plain message. */

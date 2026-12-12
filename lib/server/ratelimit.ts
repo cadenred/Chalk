@@ -61,6 +61,7 @@ export const LIMITS = {
   payStatus: [{ per: 'user', n: 60, windowS: 60 }],
   help: [{ per: 'ip', n: 20, windowS: 600 }],
   progress: [{ per: 'user', n: 60, windowS: 60 }],
+  deleteAccount: [{ per: 'user', n: 5, windowS: 3600 }],
   onboard: [{ per: 'user', n: 20, windowS: 600 }],
   admin: [{ per: 'user', n: 120, windowS: 60 }],
 } satisfies Record<string, Rule[]>;

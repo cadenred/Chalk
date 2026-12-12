@@ -97,18 +97,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const [onb, setOnb] = useState(false);
   const [lessonFromOnb, setLessonFromOnb] = useState(false);
-  const onbDecided = useRef(false);
+  const onbDecided = useRef<string | null>(null); // which account we last decided for
   useEffect(() => {
-    if (onbDecided.current || !me || !config) return;
+    if (!me || !config) return;
+    const who = me.local ? 'local' : me.signedIn ? (me.email || me.phone || 'user') : null;
+    if (onbDecided.current === (who ?? 'anon')) return;
     const qs = new URLSearchParams(window.location.search);
     const forced = qs.get('onboarding') === '1';
     if (!forced && (path !== '/' || qs.get('q') || qs.get('landing'))) return; // only on Home, not mid-ask
+    // Not signed in yet (e.g. just signed out, or sign-in still finishing): decide later, per account.
+    if (!forced && !me.signedIn && !me.local) return;
     let show = forced;
     if (!show && me.signedIn && me.onboard) show = true;
     if (!show && me.local) {
       try { show = localStorage.getItem('chalk_local_in') === '1' && localStorage.getItem('chalk_onboarded') !== '1'; } catch { /* ignore */ }
     }
-    onbDecided.current = true;
+    onbDecided.current = who ?? 'anon';
     if (show) setOnb(true);
   }, [me, config, path]);
   const onbDone = useCallback((startedLesson: boolean) => {

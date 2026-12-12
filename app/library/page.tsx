@@ -15,7 +15,8 @@ export default function Library() {
   const { me } = useApp();
   // What they study (from onboarding) puts matching lessons first when browsing; search keeps its own order.
   const [study, setStudy] = useState<string | null>(null);
-  useEffect(() => { try { setStudy(me?.study ?? localStorage.getItem('chalk_study')); } catch { setStudy(me?.study ?? null); } }, [me]);
+  // accounts keep it on the server (per account); only local mode uses this device's copy
+  useEffect(() => { try { setStudy(me?.signedIn ? me.study ?? null : localStorage.getItem('chalk_study')); } catch { setStudy(me?.study ?? null); } }, [me]);
   const shown = items && !q.trim() ? byStudy(items, study) : items;
   useEffect(() => {
     const ctl = new AbortController();
