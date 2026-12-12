@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 440" width="360" height="440">
+<g data-ref="mm_body"><rect x="112" y="36" width="136" height="266" rx="18" fill="#3a4247"/><rect x="119" y="43" width="122" height="252" rx="13" fill="#283034"/>
+<text x="180" y="134" text-anchor="middle" font-size="9" fill="#9aa2a5" font-family="system-ui,sans-serif">OFF</text>
+<text x="136" y="150" text-anchor="middle" font-size="9" fill="#9aa2a5" font-family="system-ui,sans-serif">DCV</text>
+<text x="224" y="150" text-anchor="middle" font-size="9" fill="#9aa2a5" font-family="system-ui,sans-serif">ACV</text>
+<text x="132" y="226" text-anchor="middle" font-size="9" fill="#9aa2a5" font-family="system-ui,sans-serif">A</text>
+<text x="228" y="226" text-anchor="middle" font-size="9" fill="#9aa2a5" font-family="system-ui,sans-serif">Ω</text>
+<circle cx="142" cy="276" r="8" fill="#101314" stroke="#7a858b" stroke-width="2"/><text x="142" y="298" text-anchor="middle" font-size="8" fill="#9aa2a5" font-family="system-ui,sans-serif">10A</text></g>
+<g data-ref="mm_display"><rect x="130" y="58" width="100" height="52" rx="4" fill="#a8b49a"/><text x="226" y="70" text-anchor="end" font-size="8" fill="#3a4433" font-family="system-ui,sans-serif">DC V</text></g>
+<g data-ref="mm_dial"><circle cx="180" cy="182" r="40" fill="#1b2023" stroke="#5c676e" stroke-width="3"/><g><rect x="175" y="146" width="10" height="40" rx="5" fill="#d8d3c6"/></g></g>
+<g data-ref="mm_com"><circle cx="180" cy="276" r="8" fill="#101314" stroke="#7a858b" stroke-width="2"/><text x="180" y="298" text-anchor="middle" font-size="8" fill="#9aa2a5" font-family="system-ui,sans-serif">COM</text></g>
+<g data-ref="mm_v"><circle cx="218" cy="276" r="8" fill="#101314" stroke="#a8392f" stroke-width="2"/><text x="218" y="298" text-anchor="middle" font-size="8" fill="#9aa2a5" font-family="system-ui,sans-serif">VΩ</text></g>
+<g data-ref="mm_probes"><path d="M180 278 C182 340 122 356 128 404" fill="none" stroke="#0d0f10" stroke-width="5" stroke-linecap="round"/><path d="M128 404 L131 426" stroke="#0d0f10" stroke-width="9" stroke-linecap="round"/><path d="M131 428 L132 436" stroke="#c9c9c9" stroke-width="2" stroke-linecap="round"/>
+<path d="M218 278 C222 336 270 350 258 402" fill="none" stroke="#a8392f" stroke-width="5" stroke-linecap="round"/><path d="M258 402 L254 424" stroke="#a8392f" stroke-width="9" stroke-linecap="round"/><path d="M253 426 L252 434" stroke="#c9c9c9" stroke-width="2" stroke-linecap="round"/></g></svg>

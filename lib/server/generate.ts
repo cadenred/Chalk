@@ -1,0 +1,268 @@
+import 'server-only';
+/* Step generation: Claude writes JSON lines; we normalise shapes (circuits via
+ * elkjs, images via Commons + vision), voice each segment with Google TTS, and
+ * stream the result to the player while the model is still writing. */
+import { createHash } from 'crypto';
+import type { BoardEl, Cmd, Line, Outline, Seg, Step } from '../types';
+import { BOARD_H, BOARD_W } from '../types';
+import { shapeToElements, type ShapeSpec } from '../board/shapes';
+import { layoutCircuit } from '../circuit/layout';
+import { simulate } from '../circuit/sim';
+import { LineSplitter, parseJsonLine, streamWithTools, type ToolDef } from './ai';
+import { env } from './env';
+import { resolveImage } from './images';
+import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
+import { store, slugify, type LessonRow } from './store';
+import { voiceSeg } from './voice';
+import { embed } from './embed';
+import { fakeStream } from './fake';
+
+const OPS = new Set([
+  'scene.board.draw', 'scene.board.erase', 'scene.board.clear', 'scene.board.dim', 'scene.board.undim', 'scene.board.highlight',
+  'scene.board.note', 'scene.board.math_note', 'scene.board.set_text', 'scene.image.label', 'scene.image.show',
+  'scene.pointer.at', 'scene.pointer.move', 'scene.pointer.hide', 'camera.focus', 'camera.reset',
+]);
+const ALIAS: Record<string, string> = {
+  draw: 'scene.board.draw', write: 'scene.board.draw', erase: 'scene.board.erase', clear: 'scene.board.clear', dim: 'scene.board.dim',
+  undim: 'scene.board.undim', highlight: 'scene.board.highlight', ring: 'scene.board.highlight', note: 'scene.board.note',
+  math_note: 'scene.board.math_note', set_text: 'scene.board.set_text', label: 'scene.image.label', point: 'scene.pointer.at',
+  pointer: 'scene.pointer.at', point_at: 'scene.pointer.at', move: 'scene.pointer.move', hide_pointer: 'scene.pointer.hide',
+  focus: 'camera.focus', zoom: 'camera.focus', reset: 'camera.reset',
+};
+
+export function cleanSeg(raw: Record<string, unknown>): Seg | null {
+  const say = typeof raw.say === 'string' ? raw.say.replace(/\s+/g, ' ').trim() : '';
+  if (!say) return null;
+  const n = say.split(' ').length;
+  const cmds: Cmd[] = [];
+  for (const c of Array.isArray(raw.do) ? raw.do : []) {
+    if (!c || typeof c !== 'object') continue;
+    const o = c as Record<string, unknown>;
+    let op = String(o.op ?? '');
+    op = ALIAS[op] ?? op;
+    if (!OPS.has(op)) continue;
+    const at = Math.max(0, Math.min(n - 1, Math.round(Number(o.at) || 0)));
+    const cmd: Cmd = { at, op };
+    for (const k of ['id', 'ref', 'text', 'tex'] as const) if (typeof o[k] === 'string') cmd[k] = o[k] as string;
+    for (const k of ['x', 'y', 'zoom'] as const) if (typeof o[k] === 'number') cmd[k] = o[k] as number;
+    cmds.push(cmd);
+  }
+  return { say, do: cmds };
+}
+
+const SOLVE_TOOL: ToolDef = {
+  tool: {
+    name: 'solve_circuit',
+    description: 'DC circuit simulator (modified nodal analysis). Returns node voltages, and each component\'s voltage (node1 minus node2), current (node1 to node2 through it) and power. Optionally the Thevenin equivalent between two nodes. Use it to check every circuit number before saying it.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        netlist: { type: 'string', description: 'SPICE-style netlist, same format as the circuit shape. C is open and L is a wire in DC.' },
+        thevenin: { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } }, required: ['a', 'b'], description: 'Terminals to compute V_th, R_th and I_sc between.' },
+        remove: { type: 'array', items: { type: 'string' }, description: 'Component names to leave out, e.g. the load when finding V_th.' },
+      },
+      required: ['netlist'],
+    },
+  },
+  run: (input) => simulate(String(input.netlist ?? ''), {
+    thevenin: input.thevenin as { a: string; b: string } | undefined,
+    remove: Array.isArray(input.remove) ? (input.remove as string[]) : undefined,
+  }),
+};
+
+function validOutline(o: Record<string, unknown>): Outline | null {
+  const chapters = Array.isArray(o.chapters) ? o.chapters : [];
+  const ch = chapters
+    .map((c) => ({ title: String((c as Record<string, unknown>).title ?? '').slice(0, 60), steps: (Array.isArray((c as Record<string, unknown>).steps) ? ((c as Record<string, unknown>).steps as unknown[]) : []).map((s) => String(s).slice(0, 60)).filter(Boolean).slice(0, 4) }))
+    .filter((c) => c.title && c.steps.length)
+    .slice(0, 5);
+  if (!ch.length || !o.title) return null;
+  return { title: String(o.title).slice(0, 80), subject: String(o.subject ?? '').slice(0, 30), chapters: ch };
+}
+
+const stepMeta = (ol: Outline) => ol.chapters.flatMap((c, ci) => c.steps.map((t) => ({ chapter: ci, title: t })));
+
+/** What the next step needs to know about earlier ones, compactly. */
+function summarise(steps: Step[]) {
+  return steps.map((s) => {
+    const drawn = s.elements.map((e) => `${e.id}${e.ref ? ` [${e.ref}]` : ''}${e.type === 'text' ? ` "${e.text}"` : e.type === 'math' ? ` ${e.tex}` : ` (${e.type})`}`).join('; ');
+    return `Step ${s.index} "${s.title}"${s.clear ? ' (cleared the board)' : ''}\nSaid: ${s.segs.map((g) => g.say).join(' ')}\nDrew: ${drawn}`;
+  }).join('\n\n');
+}
+
+class Ordered {
+  private chain: Promise<void> = Promise.resolve();
+  constructor(private emit: (l: Line) => void) {}
+  /** Queue lines (possibly async) so they reach the client in the order the model wrote them. */
+  push(p: Promise<Line[]> | Line[]) {
+    const pr = Promise.resolve(p).catch((e) => { console.error('[chalk] line', e); return [] as Line[]; });
+    this.chain = this.chain.then(async () => { for (const l of await pr) this.emit(l); });
+  }
+  done() { return this.chain; }
+}
+
+export interface GenResult { step: Step; outline: Outline | null }
+
+export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Line) => void, signal?: AbortSignal): Promise<GenResult> {
+  let outline = lesson.outline;
+  const step: Step = { index: idx, chapter: 0, title: '', clear: idx === 0, elements: [], segs: [], refs: {} };
+  if (outline) {
+    const m = stepMeta(outline)[idx];
+    if (!m) throw new Error('No such step');
+    step.chapter = m.chapter;
+    step.title = m.title;
+  }
+  const ids = new Set<string>();
+  const prev = idx > 0 ? (await store.allSteps(lesson.id)).filter((s) => s.index < idx) : [];
+  prev.forEach((s) => s.elements.forEach((e) => ids.add(e.id)));
+  const q = new Ordered(emit);
+  let segK = 0;
+  let failed: string | null = null;
+  let ended = false;
+  const saveAudio = (k: number, say: string) => (bytes: Buffer) =>
+    store.saveAudio(`${lesson.id}/${idx}-${k}-${createHash('sha1').update(say).digest('hex').slice(0, 8)}.mp3`, bytes);
+
+  const onObj = (o: Record<string, unknown>) => {
+    if (failed || ended) return;
+    switch (o.type) {
+      case 'outline': {
+        if (outline) return;
+        const ol = validOutline(o);
+        if (!ol) return;
+        outline = ol;
+        const m = stepMeta(ol)[idx];
+        if (m) { step.chapter = m.chapter; step.title = m.title; }
+        const n = stepMeta(ol).length;
+        q.push(store.updateLesson(lesson.id, { outline: ol, title: ol.title, subject: ol.subject, step_count: n, slug: `${slugify(ol.title)}-${lesson.id.slice(0, 6)}` }).then(() => [{ type: 'outline', ...ol } as Line]));
+        return;
+      }
+      case 'step': {
+        step.clear = idx === 0 ? true : !!o.clear;
+        if (!step.title && typeof o.title === 'string') step.title = o.title;
+        q.push([{ type: 'step', index: idx, chapter: step.chapter, title: step.title, clear: step.clear }]);
+        return;
+      }
+      case 'el': {
+        const spec = { ...o, type: String(o.shape ?? o.kind ?? ''), id: String(o.id ?? '') } as ShapeSpec;
+        if (!spec.id || ids.has(spec.id)) spec.id = `${spec.id || 'e'}_${idx}_${ids.size}`;
+        ids.add(spec.id);
+        q.push(resolveShape(spec, step));
+        return;
+      }
+      case 'seg': {
+        const seg = cleanSeg(o);
+        if (!seg) return;
+        const k = segK++;
+        step.segs.push(seg);
+        const voiced = voiceSeg(seg, saveAudio(k, seg.say)).then((audio) => {
+          if (audio) seg.audio = audio;
+          return [{ type: 'seg', ...seg } as Line];
+        });
+        q.push(voiced);
+        return;
+      }
+      case 'refs': {
+        if (o.refs && typeof o.refs === 'object') {
+          for (const [k, v] of Object.entries(o.refs as Record<string, unknown>)) if (typeof v === 'string') step.refs[k] = v.slice(0, 80);
+          q.push([{ type: 'refs', refs: step.refs }]);
+        }
+        return;
+      }
+      case 'recap': {
+        const items = (Array.isArray(o.items) ? o.items : []).map(String).filter(Boolean).slice(0, 4);
+        if (items.length) { step.recap = items; q.push([{ type: 'recap', items }]); }
+        return;
+      }
+      case 'error':
+        failed = String(o.message || 'This one can’t be taught here.');
+        return;
+      case 'end':
+        ended = true;
+        return;
+    }
+  };
+
+  const splitter = new LineSplitter((l) => { const o = parseJsonLine(l); if (o) onObj(o); });
+  if (env.fakeAi) {
+    await fakeStream(lesson.query, idx, (d) => splitter.push(d), signal);
+  } else {
+    const prompt = idx === 0 && !outline
+      ? outlineAndFirstStepPrompt(lesson.query)
+      : nextStepPrompt(lesson.query, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)');
+    await streamWithTools({
+      model: env.lessonModel,
+      system: LESSON_SYSTEM,
+      messages: [{ role: 'user', content: prompt }],
+      tools: [SOLVE_TOOL],
+      effort: env.lessonEffort,
+      maxTokens: 12000,
+      onText: (d) => splitter.push(d),
+      signal,
+    });
+  }
+  splitter.flush();
+  await q.done();
+  if (failed) throw new GenError(failed, 'refused');
+  if (!step.segs.length) throw new GenError('The lesson step came back empty.', 'empty');
+  if (!outline) throw new GenError('The lesson outline was missing.', 'empty');
+  // a step line is optional for the model; make sure the client has the metadata
+  return { step, outline };
+}
+
+export class GenError extends Error {
+  constructor(message: string, public code: string) { super(message); }
+}
+
+function isChapterEnd(ol: Outline, idx: number) {
+  const m = stepMeta(ol);
+  return !m[idx + 1] || m[idx + 1].chapter !== m[idx]?.chapter;
+}
+
+async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
+  const out: Line[] = [];
+  const add = (els: BoardEl[]) => { for (const e of els) { step.elements.push(e); out.push({ type: 'el', el: e }); } };
+  const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d);
+  if (spec.type === 'circuit') {
+    const box = { x: num(spec.x, 10), y: num(spec.y, 60), w: num(spec.w, BOARD_W - 20), h: num(spec.h, 230) };
+    try {
+      const lay = await layoutCircuit(spec.id, String(spec.netlist ?? ''), box, spec.labels as Record<string, string> | undefined);
+      add(lay.elements);
+      Object.assign(step.refs, lay.refs);
+      out.push({ type: 'refs', refs: { ...lay.refs } });
+    } catch (e) {
+      console.error('[chalk] circuit layout', e);
+    }
+    return out;
+  }
+  if (spec.type === 'image') {
+    const parts = (Array.isArray(spec.parts) ? spec.parts : []).map((p) => ({ id: String((p as Record<string, unknown>).id ?? ''), label: String((p as Record<string, unknown>).label ?? '') })).filter((p) => p.id && p.label).slice(0, 8);
+    const img = await resolveImage({ id: spec.id, ref: spec.ref, query: String(spec.query ?? ''), x: num(spec.x, 20), y: num(spec.y, 40), w: num(spec.w, 320), h: num(spec.h, Math.min(260, BOARD_H - 80)), parts }).catch((e) => { console.error('[chalk] image', e); return null; });
+    if (img) {
+      add([img]);
+      img.regions.forEach((r) => (step.refs[r.id] = r.label));
+    } else {
+      // keep commands that point at it harmless: a plain caption in its place
+      add([{ type: 'text', id: spec.id, ref: spec.ref, x: num(spec.x, 20) + 10, y: num(spec.y, 40) + 30, text: `(${String(spec.query ?? 'picture')} — image unavailable)`, size: 16, style: 'faint' }]);
+    }
+    return out;
+  }
+  const els = shapeToElements(spec);
+  if (els) add(els);
+  return out;
+}
+
+/** Run generation for a step and keep the lesson row in sync. Called by the step route. */
+export async function runStep(lesson: LessonRow, idx: number, emit: (l: Line) => void, signal?: AbortSignal) {
+  const { step, outline } = await generateStep(lesson, idx, emit, signal);
+  await store.saveStep(lesson.id, idx, step);
+  const total = stepMeta(outline!).length;
+  if (idx + 1 >= total) {
+    const steps = await store.allSteps(lesson.id);
+    if (steps.length >= total) {
+      const dur = Math.round(steps.reduce((t, s) => t + s.segs.reduce((u, g) => u + g.say.split(' ').length / 2.6 + 0.6, 0), 0));
+      const emb = await embed(`${outline!.title}. ${lesson.query}. ${outline!.chapters.map((c) => c.title + ': ' + c.steps.join(', ')).join('. ')}`, 'RETRIEVAL_DOCUMENT');
+      await store.updateLesson(lesson.id, { status: 'complete', duration_s: dur, completed_at: new Date().toISOString(), ...(emb ? { embedding: emb } : {}) });
+    }
+  }
+  return step;
+}

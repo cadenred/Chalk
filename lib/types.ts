@@ -1,0 +1,208 @@
+/*
+ * Chalk lesson format.
+ *
+ * A lesson is a stream of lines (NDJSON). The same format is used for
+ * stored lessons, live generation, and asides (questions, "Simpler", taps).
+ * Commands are scene-agnostic: today there is one scene (the board, which can
+ * hold images), later a 3D scene can add `scene.figure.*` ops on the same clock.
+ */
+
+export type Pt = [number, number];
+
+/** Board is a fixed logical canvas; the SVG scales it to fit. */
+export const BOARD_W = 360;
+export const BOARD_H = 440;
+
+/* ---------- rendered board elements (what the client draws) ---------- */
+
+interface ElBase {
+  /** Stable id. Commands and taps address elements by id. */
+  id: string;
+  /** Concept group. Taps and circles resolve to a ref; several elements can share one. */
+  ref?: string;
+  /** Draw this automatically once every listed id has been drawn (circuit wires). */
+  auto?: string[];
+}
+export interface PathEl extends ElBase {
+  type: 'path';
+  d: string;
+  dashed?: boolean;
+  accent?: boolean;
+  /** Seconds to draw the stroke. */
+  dur?: number;
+  /** Filled shapes (arrow heads, junction dots). */
+  fill?: boolean;
+}
+export interface TextEl extends ElBase {
+  type: 'text';
+  x: number;
+  y: number;
+  text: string;
+  size?: number;
+  style?: 'faint' | 'accent' | 'lcd';
+  anchor?: 'start' | 'middle' | 'end';
+}
+export interface MathEl extends ElBase {
+  type: 'math';
+  x: number;
+  y: number;
+  w?: number;
+  h?: number;
+  tex: string;
+  size?: number;
+}
+export interface DotEl extends ElBase {
+  type: 'dot';
+  x: number;
+  y: number;
+}
+export interface ImageRegion {
+  /** Region id, also used as its ref. */
+  id: string;
+  label: string;
+  /** Board coordinates. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export interface ImageEl extends ElBase {
+  type: 'image';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  url: string;
+  /** Short credit line, e.g. "Photo: Jane Doe, CC BY-SA 4.0, Wikimedia Commons". */
+  credit?: string;
+  sourceUrl?: string;
+  regions: ImageRegion[];
+}
+export type BoardEl = PathEl | TextEl | MathEl | DotEl | ImageEl;
+
+/* ---------- commands ---------- */
+
+export type Op =
+  | 'scene.board.draw' // {id}  draws an element (or every element whose id starts with `${id}.`)
+  | 'scene.board.erase' // {id}
+  | 'scene.board.clear'
+  | 'scene.board.dim' // {ref}
+  | 'scene.board.undim' // {ref}
+  | 'scene.board.highlight' // {ref}  hand-drawn ring
+  | 'scene.board.note' // {text}  aside note in the side panel
+  | 'scene.board.math_note' // {tex}
+  | 'scene.board.set_text' // {id, text}
+  | 'scene.image.label' // {ref, text}  leader line + label for an image region
+  | 'scene.pointer.at' // {ref}
+  | 'scene.pointer.move' // {x, y}
+  | 'scene.pointer.hide'
+  | 'camera.focus' // {ref, zoom?}
+  | 'camera.reset';
+
+export interface Cmd {
+  /** Word index in the segment's `say` where this fires (0 = as it starts). */
+  at: number;
+  op: Op | string;
+  id?: string;
+  ref?: string;
+  text?: string;
+  tex?: string;
+  x?: number;
+  y?: number;
+  zoom?: number;
+}
+
+export interface SegAudio {
+  /** URL (stored lessons) or data: URI (asides). */
+  src: string;
+  /** Seconds at which word N starts, for each N used by a command. */
+  marks: Record<string, number>;
+  duration?: number;
+}
+
+export interface Seg {
+  say: string;
+  do: Cmd[];
+  audio?: SegAudio;
+}
+
+export interface OutlineChapter {
+  title: string;
+  steps: string[];
+}
+export interface Outline {
+  title: string;
+  subject: string;
+  chapters: OutlineChapter[];
+}
+
+export interface Step {
+  index: number;
+  chapter: number;
+  title: string;
+  /** Clear the board before this step. */
+  clear: boolean;
+  /** Side panel placement for asides: y of the panel top. */
+  panel?: number;
+  elements: BoardEl[];
+  segs: Seg[];
+  /** Human labels for refs, used for "How did X come up?". */
+  refs: Record<string, string>;
+  /** Set on the last step of a chapter. */
+  recap?: string[];
+  /** Pre-written "Simpler" aside (static lessons only). */
+  simpler?: Seg[];
+}
+
+/* ---------- stream lines ---------- */
+
+export type Line =
+  | ({ type: 'outline' } & Outline)
+  | { type: 'step'; index: number; chapter: number; title: string; clear: boolean; panel?: number }
+  | { type: 'el'; el: BoardEl }
+  | { type: 'refs'; refs: Record<string, string> }
+  | ({ type: 'seg' } & Seg)
+  | { type: 'recap'; items: string[] }
+  | { type: 'end' }
+  | { type: 'error'; message: string; code?: string };
+
+export interface LessonMeta {
+  id: string;
+  slug?: string;
+  title: string;
+  query: string;
+  subject?: string;
+  status: 'generating' | 'complete' | 'failed';
+  outline: Outline | null;
+  stepCount: number;
+  durationS?: number;
+  createdAt?: string;
+  isOwner?: boolean;
+  /** Static demo lessons carry their steps and tap explanations inline. */
+  demo?: boolean;
+}
+
+/** A pre-written "how did this come up?" answer for demo lessons. */
+export interface StaticExplain {
+  label: string;
+  say: string;
+  note: string;
+}
+
+export interface ClientConfig {
+  mode: 'full' | 'local';
+  tts: boolean;
+  stt: boolean;
+  ai: boolean;
+  payments: boolean;
+  supabaseUrl?: string;
+  supabaseKey?: string;
+  packs: { credits: number; ghs: number; badge?: string }[];
+}
+
+export interface Profile {
+  id: string;
+  phone: string | null;
+  freeLessons: number;
+  credits: number;
+}

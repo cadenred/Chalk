@@ -1,0 +1,135 @@
+import 'server-only';
+import type Anthropic from '@anthropic-ai/sdk';
+import { env } from './env';
+import type { ToolDef } from './ai';
+
+/**
+ * Gemini as a stand-in brain (CHALK_AI=gemini). Same inputs as the Claude helpers in ai.ts,
+ * so the rest of the app doesn't know which model is answering. Uses the REST API directly.
+ */
+const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+type Part = { text?: string; thought?: boolean; functionCall?: { name: string; args?: Record<string, unknown>; id?: string }; functionResponse?: unknown; inlineData?: { mimeType: string; data: string }; thoughtSignature?: string };
+type Content = { role: 'user' | 'model'; parts: Part[] };
+
+function thinking(effort?: string) {
+  return { thinkingConfig: { thinkingLevel: effort === 'high' ? 'high' : 'low' } };
+}
+
+async function call(path: string, body: Record<string, unknown>, signal?: AbortSignal) {
+  const go = (b: Record<string, unknown>) =>
+    fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal });
+  let res = await go(body);
+  // Some models don't take a thinking level; try once more without it.
+  if (res.status === 400) {
+    const t = await res.text();
+    if (/thinking/i.test(t)) {
+      const gc = { ...(body.generationConfig as Record<string, unknown>) };
+      delete gc.thinkingConfig;
+      res = await go({ ...body, generationConfig: gc });
+    } else throw new Error(`Gemini 400: ${t.slice(0, 300)}`);
+  }
+  if (!res.ok) {
+    const t = await res.text();
+    if (res.status === 429) throw new Error('Gemini free-tier limit reached. Wait a minute (or until tomorrow for the daily cap) and try again.');
+    throw new Error(`Gemini ${res.status}: ${t.slice(0, 300)}`);
+  }
+  return res;
+}
+
+function checkFinish(reason?: string) {
+  if (reason && ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(reason)) throw new Error('The model declined this request.');
+}
+
+export async function geminiStream(opts: {
+  system: string;
+  messages: Anthropic.Beta.BetaMessageParam[];
+  tools?: ToolDef[];
+  maxTokens?: number;
+  effort?: 'low' | 'medium' | 'high';
+  onText: (delta: string) => void;
+  signal?: AbortSignal;
+}) {
+  const contents: Content[] = opts.messages.map((m) => ({
+    role: m.role === 'assistant' ? 'model' : 'user',
+    parts: [{ text: typeof m.content === 'string' ? m.content : (m.content ?? []).map((b) => ('text' in b ? b.text : '')).join('\n') }],
+  }));
+  const tools = opts.tools ?? [];
+  const toolCfg = tools.length
+    ? { tools: [{ functionDeclarations: tools.map((t) => ({ name: t.tool.name, description: t.tool.description, parametersJsonSchema: t.tool.input_schema })) }] }
+    : {};
+  for (let turn = 0; turn < 4; turn++) {
+    const res = await call('streamGenerateContent?alt=sse', {
+      systemInstruction: { parts: [{ text: opts.system }] },
+      contents,
+      ...toolCfg,
+      generationConfig: { maxOutputTokens: opts.maxTokens ?? 16000, ...thinking(opts.effort) },
+    }, opts.signal);
+    const parts: Part[] = [];
+    const reader = res.body!.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    let finish: string | undefined;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        let j: { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[]; promptFeedback?: { blockReason?: string } };
+        try { j = JSON.parse(line.slice(5)); } catch { continue; }
+        if (j.promptFeedback?.blockReason) throw new Error('The model declined this request.');
+        const c = j.candidates?.[0];
+        if (c?.finishReason) finish = c.finishReason;
+        for (const p of c?.content?.parts ?? []) {
+          parts.push(p);
+          if (p.text && !p.thought) opts.onText(p.text);
+        }
+      }
+    }
+    checkFinish(finish);
+    const calls = parts.filter((p) => p.functionCall);
+    if (!calls.length) return;
+    // Send the model's own parts back unchanged (they carry thought signatures), then the tool results.
+    contents.push({ role: 'model', parts });
+    const results = await Promise.all(calls.map(async (p) => {
+      const fc = p.functionCall!;
+      const def = tools.find((t) => t.tool.name === fc.name);
+      let response: Record<string, unknown>;
+      try { response = def ? { result: await def.run(fc.args ?? {}) } : { error: 'Unknown tool' }; } catch (e) { response = { error: e instanceof Error ? e.message : 'Tool failed' }; }
+      return { functionResponse: { name: fc.name, ...(fc.id ? { id: fc.id } : {}), response } };
+    }));
+    contents.push({ role: 'user', parts: results });
+  }
+  throw new Error('Too many tool rounds');
+}
+
+async function imagePart(url: string): Promise<Part | null> {
+  try {
+    const r = await fetch(url, { headers: { 'user-agent': env.wikimediaUA } });
+    if (!r.ok) return null;
+    const mimeType = (r.headers.get('content-type') || 'image/jpeg').split(';')[0];
+    const data = Buffer.from(await r.arrayBuffer()).toString('base64');
+    return { inlineData: { mimeType, data } };
+  } catch { return null; }
+}
+
+export async function geminiQuick(opts: { system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high' }) {
+  const parts: Part[] = [];
+  if (typeof opts.content === 'string') parts.push({ text: opts.content });
+  else for (const b of opts.content) {
+    if (b.type === 'text') parts.push({ text: b.text });
+    else if (b.type === 'image' && b.source.type === 'url') { const p = await imagePart(b.source.url); if (p) parts.push(p); }
+  }
+  const res = await call('generateContent', {
+    systemInstruction: { parts: [{ text: opts.system }] },
+    contents: [{ role: 'user', parts }],
+    generationConfig: { maxOutputTokens: opts.maxTokens ?? 4000, ...thinking(opts.effort) },
+  });
+  const j = (await res.json()) as { candidates?: { content?: { parts?: Part[] }; finishReason?: string }[] };
+  checkFinish(j.candidates?.[0]?.finishReason);
+  return (j.candidates?.[0]?.content?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join('');
+}

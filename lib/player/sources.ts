@@ -1,0 +1,85 @@
+/* Where steps come from: the network (generated or stored lessons) or the bundled demo. */
+import { DEMO, DEMO_ID } from '../demo';
+import type { Outline, Seg, Step } from '../types';
+import type { AskContext, LessonSource } from './player';
+import { LiveSegs, LiveStep, streamSegs, streamStep } from './stream';
+
+export class NetSource implements LessonSource {
+  readonly live: boolean;
+  outline: Outline | null;
+  private id: string;
+  private steps = new Map<number, LiveStep>();
+  private outlineFns: ((o: Outline) => void)[] = [];
+  private stepCount: number;
+  constructor(id: string, live: boolean, outline: Outline | null) {
+    this.id = id;
+    this.live = live;
+    this.outline = outline;
+    this.stepCount = outline ? outline.chapters.reduce((t, c) => t + c.steps.length, 0) : 99;
+  }
+  onOutline(fn: (o: Outline) => void) { this.outlineFns.push(fn); }
+  peek(i: number) { return this.steps.get(i); }
+  getStep(i: number) {
+    let s = this.steps.get(i);
+    if (s) return s;
+    s = new LiveStep(i);
+    this.steps.set(i, s);
+    if (i >= this.stepCount) { s.complete = true; return s; }
+    const ls = s;
+    streamStep(`/api/lessons/${encodeURIComponent(this.id)}/steps/${i}`, ls, {
+      onOutline: (o) => {
+        this.outline = o;
+        this.stepCount = o.chapters.reduce((t, c) => t + c.steps.length, 0);
+        this.outlineFns.forEach((f) => f(o));
+      },
+    }).then(() => {
+      // retry once on a dropped connection or a generation that is still running elsewhere
+      if (ls.error && (ls.errorCode === 'network' || ls.errorCode === 'cut' || ls.errorCode === '409') && !ls.step.segs.length) {
+        setTimeout(() => {
+          if (this.steps.get(i) !== ls) return;
+          this.steps.delete(i);
+          const again = this.getStep(i);
+          again.on(() => { Object.assign(ls, { step: again.step, complete: again.complete, error: again.error, errorCode: again.errorCode }); ls.emit(); });
+        }, 2500);
+      }
+    });
+    return s;
+  }
+  simpler(step: Step) {
+    const out = new LiveSegs();
+    streamSegs(`/api/lessons/${encodeURIComponent(this.id)}/simpler`, { step: step.index }, out);
+    return out;
+  }
+  explain(step: Step, ref: string, label: string, mentions: string[]) {
+    const out = new LiveSegs();
+    streamSegs(`/api/lessons/${encodeURIComponent(this.id)}/explain`, { step: step.index, ref, label, mentions }, out);
+    return out;
+  }
+  ask(step: Step, question: string, ctx: AskContext) {
+    const out = new LiveSegs();
+    streamSegs(`/api/lessons/${encodeURIComponent(this.id)}/ask`, { step: step.index, question, ...ctx }, out);
+    return out;
+  }
+}
+
+export class DemoSource implements LessonSource {
+  readonly live = false;
+  outline = DEMO.outline;
+  private steps = DEMO.steps.map((s) => LiveStep.from(structuredClone(s)));
+  onOutline() {}
+  peek(i: number) { return this.steps[i]; }
+  getStep(i: number) { return this.steps[i] ?? LiveStep.from({ index: i, chapter: 0, title: '', clear: false, elements: [], segs: [], refs: {} }); }
+  simpler(step: Step) { return LiveSegs.of(step.simpler ?? []); }
+  explain(_step: Step, ref: string, label: string) {
+    const x = DEMO.explain[ref];
+    if (!x) return LiveSegs.of([{ say: `That's ${label}.`, do: [{ at: 0, op: 'scene.board.highlight', ref }] }]);
+    const title = x.label.replace(/_/g, '');
+    const seg: Seg = { say: `How did ${title} come up? ${x.say}`, do: [{ at: 0, op: 'scene.board.highlight', ref }, { at: 1, op: 'scene.pointer.at', ref }, { at: 3, op: 'scene.board.note', text: x.note }] };
+    return LiveSegs.of([seg]);
+  }
+  ask(step: Step, question: string, ctx: AskContext) {
+    const out = new LiveSegs();
+    streamSegs(`/api/lessons/${DEMO_ID}/ask`, { step: step.index, question, ...ctx }, out);
+    return out;
+  }
+}

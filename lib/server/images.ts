@@ -1,0 +1,105 @@
+import 'server-only';
+/* Web images for lessons: Wikimedia Commons first, Openverse as fallback.
+ * Both serve openly licensed images with attribution data. Claude (vision)
+ * then finds the parts the lesson wants to point at. */
+import type { ImageEl, ImageRegion } from '../types';
+import { aiOn, env } from './env';
+import { parseJsonLine, quickText } from './ai';
+
+export interface FoundImage { url: string; width: number; height: number; credit: string; sourceUrl: string }
+
+const strip = (s: string) => s.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+
+async function wikimedia(q: string): Promise<FoundImage[]> {
+  const u = new URL('https://commons.wikimedia.org/w/api.php');
+  Object.entries({
+    action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6', gsrlimit: '10',
+    gsrsearch: `${q} filetype:bitmap|drawing`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '800',
+  }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const res = await fetch(u, { headers: { 'user-agent': env.wikimediaUA }, signal: AbortSignal.timeout(6000) });
+  if (!res.ok) return [];
+  const j = (await res.json()) as { query?: { pages?: Record<string, { index?: number; title: string; imageinfo?: { thumburl?: string; thumbwidth?: number; thumbheight?: number; mime: string; descriptionurl: string; extmetadata?: Record<string, { value: string }> }[] }> } };
+  const pages = Object.values(j.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
+  const out: FoundImage[] = [];
+  for (const p of pages) {
+    const ii = p.imageinfo?.[0];
+    if (!ii?.thumburl || !/image\/(jpeg|png|svg|webp)/.test(ii.mime)) continue;
+    const md = ii.extmetadata || {};
+    const artist = strip(md.Artist?.value || '').slice(0, 40);
+    const lic = strip(md.LicenseShortName?.value || '');
+    out.push({ url: ii.thumburl, width: ii.thumbwidth || 800, height: ii.thumbheight || 600, credit: [artist, lic, 'Wikimedia Commons'].filter(Boolean).join(', '), sourceUrl: ii.descriptionurl });
+  }
+  return out;
+}
+
+async function openverse(q: string): Promise<FoundImage[]> {
+  const u = new URL('https://api.openverse.org/v1/images/');
+  u.searchParams.set('q', q);
+  u.searchParams.set('page_size', '10');
+  u.searchParams.set('mature', 'false');
+  const res = await fetch(u, { headers: { 'user-agent': env.wikimediaUA }, signal: AbortSignal.timeout(6000) });
+  if (!res.ok) return [];
+  const j = (await res.json()) as { results?: { url: string; thumbnail?: string; width?: number; height?: number; creator?: string; license: string; license_version?: string; foreign_landing_url: string }[] };
+  return (j.results || []).filter((r) => r.width && r.height).map((r) => ({
+    url: r.url, width: r.width!, height: r.height!,
+    credit: [r.creator?.slice(0, 40), `CC ${r.license.toUpperCase()} ${r.license_version || ''}`.trim(), 'via Openverse'].filter(Boolean).join(', '),
+    sourceUrl: r.foreign_landing_url,
+  }));
+}
+
+export async function findImages(q: string): Promise<FoundImage[]> {
+  try {
+    const w = await wikimedia(q);
+    if (w.length) return w;
+  } catch (e) { console.error('[chalk] wikimedia', e); }
+  try { return await openverse(q); } catch (e) { console.error('[chalk] openverse', e); return []; }
+}
+
+interface PartReq { id: string; label: string }
+
+/** Ask Claude where each part is in the image, in pixels of the image as sent. */
+async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean; boxes: Record<string, [number, number, number, number]> }> {
+  if (!parts.length || !aiOn || env.fakeAi) return { ok: true, boxes: {} };
+  const text = await quickText({
+    model: env.lessonModel,
+    maxTokens: 1500,
+    effort: 'low',
+    system: 'You locate parts of objects in images for a teaching app. Reply with one JSON object and nothing else.',
+    content: [
+      { type: 'image', source: { type: 'url', url: img.url } },
+      {
+        type: 'text',
+        text: `The image is ${img.width}x${img.height} pixels. Give a tight bounding box, in pixels, for each part listed. If the image does not clearly show what the parts belong to, set "usable" to false.\n\nParts:\n${parts.map((p) => `- ${p.id}: ${p.label}`).join('\n')}\n\nReply as {"usable": true, "boxes": {"<id>": [x1, y1, x2, y2], ...}}. Leave out parts you cannot see.`,
+      },
+    ],
+  });
+  const j = parseJsonLine(text.replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
+  if (!j) return { ok: false, boxes: {} };
+  return { ok: j.usable !== false, boxes: (j.boxes as Record<string, [number, number, number, number]>) || {} };
+}
+
+/** Resolve an image spec from the model into a board image with tappable regions. */
+export async function resolveImage(spec: { id: string; ref?: string; query: string; x: number; y: number; w: number; h: number; parts: PartReq[] }): Promise<ImageEl | null> {
+  const cands = await findImages(spec.query);
+  for (const img of cands.slice(0, 3)) {
+    let located: Awaited<ReturnType<typeof locate>>;
+    try { located = await locate(img, spec.parts); } catch (e) { console.error('[chalk] locate', e); located = { ok: true, boxes: {} }; }
+    if (!located.ok) continue;
+    // fit the image into the box (contain), then map pixel boxes to board coordinates
+    const s = Math.min(spec.w / img.width, spec.h / img.height);
+    const iw = img.width * s, ih = img.height * s;
+    const ox = spec.x + (spec.w - iw) / 2, oy = spec.y + (spec.h - ih) / 2;
+    const regions: ImageRegion[] = [];
+    for (const p of spec.parts) {
+      const b = located.boxes[p.id];
+      if (!Array.isArray(b) || b.length < 4) continue;
+      const [x1, y1, x2, y2] = b.map(Number);
+      const cx1 = Math.max(0, Math.min(img.width, Math.min(x1, x2))), cx2 = Math.max(0, Math.min(img.width, Math.max(x1, x2)));
+      const cy1 = Math.max(0, Math.min(img.height, Math.min(y1, y2))), cy2 = Math.max(0, Math.min(img.height, Math.max(y1, y2)));
+      if (cx2 - cx1 < 2 || cy2 - cy1 < 2) continue;
+      regions.push({ id: p.id, label: p.label, x: Math.round(ox + cx1 * s), y: Math.round(oy + cy1 * s), w: Math.round((cx2 - cx1) * s), h: Math.round((cy2 - cy1) * s) });
+    }
+    return { type: 'image', id: spec.id, ref: spec.ref ?? spec.id, x: Math.round(ox), y: Math.round(oy), w: Math.round(iw), h: Math.round(ih), url: img.url, credit: img.credit, sourceUrl: img.sourceUrl, regions };
+  }
+  return null;
+}

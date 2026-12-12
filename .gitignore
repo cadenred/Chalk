@@ -1,0 +1,10 @@
+node_modules
+.next
+.env
+.env.local
+.chalk-data
+public/sw.js
+public/sw.js.map
+public/swe-worker-*.js
+*.tsbuildinfo
+next-env.d.ts
