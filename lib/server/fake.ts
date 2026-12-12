@@ -2,9 +2,13 @@ import 'server-only';
 /* CHALK_FAKE_AI=1: a canned lesson streamed like the real model, so the whole
  * pipeline (streaming, layout, voice, storage, player) can be tested with no API key. */
 
+import { RECORDED } from './fake-lessons';
+
 const L = (o: unknown) => JSON.stringify(o) + '\n';
 
 function lines(query: string, idx: number): string {
+  const rec = RECORDED.find((r) => r.match.test(query));
+  if (rec) return (rec.steps[idx] ?? rec.steps[rec.steps.length - 1]).map(L).join('');
   const title = 'Ohm\'s law';
   if (idx === 0) {
     return [

@@ -22,6 +22,8 @@ interface ElBase {
   ref?: string;
   /** Draw this automatically once every listed id has been drawn (circuit wires). */
   auto?: string[];
+  /** Already sized for a zoomed-in view (map labels on a world map): text and dots use this scale instead of the camera's. */
+  k?: number;
 }
 export interface PathEl extends ElBase {
   type: 'path';
@@ -32,6 +34,12 @@ export interface PathEl extends ElBase {
   dur?: number;
   /** Filled shapes (arrow heads, junction dots). */
   fill?: boolean;
+  /** A closed outline (country, region, rect, circle): can be shaded with scene.board.shade. */
+  closed?: boolean;
+  /** Thinner line (rivers, inner details). */
+  thin?: boolean;
+  /** Something that rides the line as it draws and stays at the end: plane | ship | walk | car | camel | dot. */
+  mover?: string;
 }
 export interface TextEl extends ElBase {
   type: 'text';
@@ -39,7 +47,7 @@ export interface TextEl extends ElBase {
   y: number;
   text: string;
   size?: number;
-  style?: 'faint' | 'accent' | 'lcd';
+  style?: 'faint' | 'accent' | 'lcd' | 'credit';
   anchor?: 'start' | 'middle' | 'end';
 }
 export interface MathEl extends ElBase {
@@ -55,6 +63,8 @@ export interface DotEl extends ElBase {
   type: 'dot';
   x: number;
   y: number;
+  /** A capital or main place: drawn as a ringed dot. */
+  big?: boolean;
 }
 export interface ImageRegion {
   /** Region id, also used as its ref. */
@@ -96,10 +106,15 @@ export type Op =
   | 'scene.board.note' // {text}  aside note in the side panel
   | 'scene.board.math_note' // {tex}
   | 'scene.board.set_text' // {id, text}
+  | 'scene.board.shade' // {ref}  chalk hatching inside a closed outline (a country, region, shape)
+  | 'scene.board.unshade' // {ref}
+  | 'scene.board.spotlight' // {ref}  darken everything else, so one part stands out (image parts, map regions, anything)
+  | 'scene.board.spotlight_off'
   | 'scene.image.label' // {ref, text}  leader line + label for an image region
   | 'scene.pointer.at' // {ref}
   | 'scene.pointer.move' // {x, y}
   | 'scene.pointer.hide'
+  | 'scene.pointer.trace' // {ref}  the pointer traces around the outline of something
   | 'camera.focus' // {ref, zoom?}
   | 'camera.reset';
 

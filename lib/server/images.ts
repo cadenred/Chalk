@@ -5,7 +5,7 @@ import 'server-only';
 import type { ImageEl, ImageRegion, ImageSource } from '../types';
 import { cleanArtist, creditLine } from '../credit';
 import { allowedImage, safeLink } from '../imagehosts';
-import { aiOn, env } from './env';
+import { aiOn, env, provider } from './env';
 import { parseJsonLine, quickText } from './ai';
 
 export interface FoundImage { url: string; width: number; height: number; credit: string; sourceUrl: string; source: ImageSource }
@@ -14,13 +14,17 @@ export interface FoundImage { url: string; width: number; height: number; credit
 const strip = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
 const fileTitle = (t: string) => t.replace(/^File:/i, '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/_/g, ' ').trim();
 
+// Wikimedia asks API clients for a descriptive User-Agent with a way to reach them; without one,
+// requests can be throttled or refused. Fall back to the site's own address.
+const UA = /set WIKIMEDIA_USER_AGENT/.test(env.wikimediaUA) ? `ChalkLessons/1.0 (${env.siteUrl})` : env.wikimediaUA;
+
 async function wikimedia(q: string): Promise<FoundImage[]> {
   const u = new URL('https://commons.wikimedia.org/w/api.php');
   Object.entries({
     action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6', gsrlimit: '10',
-    gsrsearch: `${q} filetype:bitmap|drawing`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '800',
+    gsrsearch: `${q} filetype:bitmap|drawing`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '960', // 960 is one of Wikimedia's standard thumbnail sizes (others get resized or throttled)
   }).forEach(([k, v]) => u.searchParams.set(k, v));
-  const res = await fetch(u, { headers: { 'user-agent': env.wikimediaUA }, signal: AbortSignal.timeout(6000) });
+  const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
   if (!res.ok) return [];
   const j = (await res.json()) as { query?: { pages?: Record<string, { index?: number; title: string; imageinfo?: { thumburl?: string; thumbwidth?: number; thumbheight?: number; mime: string; descriptionurl: string; extmetadata?: Record<string, { value: string }> }[] }> } };
   const pages = Object.values(j.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
@@ -28,6 +32,7 @@ async function wikimedia(q: string): Promise<FoundImage[]> {
   for (const p of pages) {
     const ii = p.imageinfo?.[0];
     if (!ii?.thumburl || !/image\/(jpeg|png|svg|webp)/.test(ii.mime)) continue;
+    if ((ii.thumbwidth || 0) < 240 || (ii.thumbheight || 0) < 160) continue; // icons and tiny scans
     const md = ii.extmetadata || {};
     const source: ImageSource = {
       title: (strip(md.ObjectName?.value || '') || fileTitle(p.title)).slice(0, 120),
@@ -46,7 +51,7 @@ async function openverse(q: string): Promise<FoundImage[]> {
   u.searchParams.set('q', q);
   u.searchParams.set('page_size', '10');
   u.searchParams.set('mature', 'false');
-  const res = await fetch(u, { headers: { 'user-agent': env.wikimediaUA }, signal: AbortSignal.timeout(6000) });
+  const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
   if (!res.ok) return [];
   const j = (await res.json()) as { results?: { url: string; title?: string; thumbnail?: string; width?: number; height?: number; creator?: string; license: string; license_version?: string; foreign_landing_url: string; provider?: string }[] };
   return (j.results || []).filter((r) => r.width && r.height).map((r) => {
@@ -63,20 +68,62 @@ async function openverse(q: string): Promise<FoundImage[]> {
 }
 
 export async function findImages(q: string): Promise<FoundImage[]> {
+  // test hook (fake mode only): CHALK_FAKE_IMAGE="https://upload.wikimedia.org/...|800|600" answers every search with one picture
+  if (env.fakeAi && process.env.CHALK_FAKE_IMAGE) {
+    const [url, w, h] = process.env.CHALK_FAKE_IMAGE.split('|');
+    const source: ImageSource = { title: q, artist: 'Test picture', license: 'CC0', site: 'Wikimedia Commons', url: 'https://commons.wikimedia.org/' };
+    return [{ url, width: +w || 800, height: +h || 600, credit: creditLine(source), sourceUrl: source.url!, source }];
+  }
   // Only images from allowed hosts, and only http(s) source links (see lib/imagehosts.ts).
   const safe = (list: FoundImage[]) => list.filter((i) => allowedImage(i.url)).map((i) => ({ ...i, sourceUrl: safeLink(i.sourceUrl) || '', source: { ...i.source, url: safeLink(i.source.url) } }));
-  try {
-    const w = safe(await wikimedia(q));
-    if (w.length) return w;
-  } catch (e) { console.error('[chalk] wikimedia', e); }
+  const tries = [q.trim()];
+  // a long, specific query often finds nothing on Commons: fall back to its first few words
+  const words = q.trim().split(/\s+/);
+  if (words.length > 3) tries.push(words.slice(0, 3).join(' '));
+  if (words.length > 2) tries.push(words.slice(0, 2).join(' '));
+  for (const t of tries) {
+    try {
+      const w = safe(await wikimedia(t));
+      if (w.length) return w;
+    } catch (e) { console.error('[chalk] wikimedia', e); }
+  }
   try { return safe(await openverse(q)); } catch (e) { console.error('[chalk] openverse', e); return []; }
 }
 
-interface PartReq { id: string; label: string }
+interface PartReq { id: string; label: string; box?: number[] }
 
 /** Ask Claude where each part is in the image, in pixels of the image as sent. */
 async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean; boxes: Record<string, [number, number, number, number]> }> {
-  if (!parts.length || !aiOn || env.fakeAi) return { ok: true, boxes: {} };
+  if (env.fakeAi) {
+    // recorded test lessons carry their own boxes (0..1 of the image), so the image tools can be tried without an AI key
+    const boxes: Record<string, [number, number, number, number]> = {};
+    for (const p of parts) if (Array.isArray(p.box) && p.box.length === 4) boxes[p.id] = [p.box[0] * img.width, p.box[1] * img.height, p.box[2] * img.width, p.box[3] * img.height];
+    return { ok: true, boxes };
+  }
+  if (!parts.length || !aiOn) return { ok: true, boxes: {} };
+  // Gemini is trained to give boxes as [ymin, xmin, ymax, xmax] scaled to 0..1000; ask in its own format.
+  if (provider === 'gemini') {
+    const text = await quickText({
+      model: env.lessonModel,
+      maxTokens: 1500,
+      effort: 'low',
+      kind: 'image',
+      system: 'You locate parts of objects in images for a teaching app. Reply with one JSON object and nothing else.',
+      content: [
+        { type: 'image', source: { type: 'url', url: img.url } },
+        { type: 'text', text: `Find each part listed in this image. If the image clearly does not show the thing these parts belong to, set "usable" to false.\n\nParts:\n${parts.map((p) => `- ${p.id}: ${p.label}`).join('\n')}\n\nReply as {"usable": true, "boxes": {"<id>": [ymin, xmin, ymax, xmax], ...}} with each box_2d normalised to 0-1000. Leave out parts you cannot see.` },
+      ],
+    });
+    const j = parseJsonLine(text.replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
+    if (!j) return { ok: true, boxes: {} };
+    const boxes: Record<string, [number, number, number, number]> = {};
+    for (const [k, v] of Object.entries((j.boxes as Record<string, unknown>) || {})) {
+      if (!Array.isArray(v) || v.length < 4) continue;
+      const [y1, x1, y2, x2] = v.map(Number);
+      boxes[k] = [(x1 / 1000) * img.width, (y1 / 1000) * img.height, (x2 / 1000) * img.width, (y2 / 1000) * img.height];
+    }
+    return { ok: j.usable !== false, boxes };
+  }
   const text = await quickText({
     model: env.lessonModel,
     maxTokens: 1500,
@@ -92,14 +139,17 @@ async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean;
     ],
   });
   const j = parseJsonLine(text.replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
-  if (!j) return { ok: false, boxes: {} };
+  if (!j) return { ok: true, boxes: {} }; // couldn't read the reply: show the image without tappable parts rather than none
   return { ok: j.usable !== false, boxes: (j.boxes as Record<string, [number, number, number, number]>) || {} };
 }
 
 /** Resolve an image spec from the model into a board image with tappable regions. */
 export async function resolveImage(spec: { id: string; ref?: string; query: string; x: number; y: number; w: number; h: number; parts: PartReq[] }): Promise<ImageEl | null> {
   const cands = await findImages(spec.query);
-  for (const img of cands.slice(0, 3)) {
+  // prefer pictures whose shape suits the space they'll fill
+  const want = spec.w / spec.h;
+  const ranked = cands.slice(0, 6).map((c, i) => ({ c, score: i + Math.abs(Math.log((c.width / c.height) / want)) * 2.5 })).sort((a, b) => a.score - b.score).map((r) => r.c);
+  for (const img of ranked.slice(0, 3)) {
     let located: Awaited<ReturnType<typeof locate>>;
     try { located = await locate(img, spec.parts); } catch (e) { console.error('[chalk] locate', e); located = { ok: true, boxes: {} }; }
     if (!located.ok) continue;

@@ -11,6 +11,7 @@ import { simulate } from '../circuit/sim';
 import { JsonObjects, streamWithTools, type ToolDef } from './ai';
 import { env } from './env';
 import { resolveImage } from './images';
+import { buildMap } from './maps';
 import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
 import { store, slugify, type LessonRow } from './store';
 import { voiceSeg } from './voice';
@@ -20,7 +21,8 @@ import { fakeStream } from './fake';
 const OPS = new Set([
   'scene.board.draw', 'scene.board.erase', 'scene.board.clear', 'scene.board.dim', 'scene.board.undim', 'scene.board.highlight',
   'scene.board.note', 'scene.board.math_note', 'scene.board.set_text', 'scene.image.label', 'scene.image.show',
-  'scene.pointer.at', 'scene.pointer.move', 'scene.pointer.hide', 'camera.focus', 'camera.reset',
+  'scene.board.shade', 'scene.board.unshade', 'scene.board.spotlight', 'scene.board.spotlight_off',
+  'scene.pointer.at', 'scene.pointer.move', 'scene.pointer.hide', 'scene.pointer.trace', 'camera.focus', 'camera.reset',
 ]);
 const ALIAS: Record<string, string> = {
   draw: 'scene.board.draw', write: 'scene.board.draw', erase: 'scene.board.erase', clear: 'scene.board.clear', dim: 'scene.board.dim',
@@ -28,6 +30,9 @@ const ALIAS: Record<string, string> = {
   math_note: 'scene.board.math_note', set_text: 'scene.board.set_text', label: 'scene.image.label', point: 'scene.pointer.at',
   pointer: 'scene.pointer.at', point_at: 'scene.pointer.at', move: 'scene.pointer.move', hide_pointer: 'scene.pointer.hide',
   focus: 'camera.focus', zoom: 'camera.focus', reset: 'camera.reset',
+  shade: 'scene.board.shade', unshade: 'scene.board.unshade', fill: 'scene.board.shade', spotlight: 'scene.board.spotlight', spotlight_off: 'scene.board.spotlight_off',
+  trace: 'scene.pointer.trace', 'scene.image.spotlight': 'scene.board.spotlight', 'scene.image.zoom': 'camera.focus', 'camera.zoom': 'camera.focus',
+  'scene.image.point': 'scene.pointer.at', 'scene.image.highlight': 'scene.board.highlight', 'scene.board.label': 'scene.image.label',
 };
 
 export function cleanSeg(raw: Record<string, unknown>): Seg | null {
@@ -147,7 +152,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
         const spec = { ...o, type: String(o.shape ?? o.kind ?? ''), id: String(o.id ?? '') } as ShapeSpec;
         if (!spec.id || ids.has(spec.id)) spec.id = `${spec.id || 'e'}_${idx}_${ids.size}`;
         ids.add(spec.id);
-        if (spec.type === 'circuit' || spec.type === 'image') emit({ type: 'stage', stage: spec.type });
+        if (spec.type === 'circuit' || spec.type === 'image' || spec.type === 'map') emit({ type: 'stage', stage: spec.type });
         q.push(resolveShape(spec, step));
         return;
       }
@@ -242,7 +247,10 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
     return out;
   }
   if (spec.type === 'image') {
-    const parts = (Array.isArray(spec.parts) ? spec.parts : []).map((p) => ({ id: String((p as Record<string, unknown>).id ?? ''), label: String((p as Record<string, unknown>).label ?? '') })).filter((p) => p.id && p.label).slice(0, 8);
+    const parts = (Array.isArray(spec.parts) ? spec.parts : []).map((p) => {
+      const o = p as Record<string, unknown>;
+      return { id: String(o.id ?? ''), label: String(o.label ?? ''), ...(env.fakeAi && Array.isArray(o.box) ? { box: (o.box as unknown[]).map(Number) } : {}) };
+    }).filter((p) => p.id && p.label).slice(0, 8);
     const img = await resolveImage({ id: spec.id, ref: spec.ref, query: String(spec.query ?? ''), x: num(spec.x, 20), y: num(spec.y, 40), w: num(spec.w, 320), h: num(spec.h, Math.min(260, BOARD_H - 80)), parts }).catch((e) => { console.error('[chalk] image', e); return null; });
     if (img) {
       add([img]);
@@ -250,6 +258,17 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
     } else {
       // keep commands that point at it harmless: a plain caption in its place
       add([{ type: 'text', id: spec.id, ref: spec.ref, x: num(spec.x, 20) + 10, y: num(spec.y, 40) + 30, text: `(${String(spec.query ?? 'picture')} — image unavailable)`, size: 16, style: 'faint' }]);
+    }
+    return out;
+  }
+  if (spec.type === 'map') {
+    try {
+      const m = await buildMap(spec);
+      add(m.elements);
+      Object.assign(step.refs, m.refs);
+      out.push({ type: 'refs', refs: { ...m.refs } });
+    } catch (e) {
+      console.error('[chalk] map', e);
     }
     return out;
   }

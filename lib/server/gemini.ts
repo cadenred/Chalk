@@ -138,14 +138,15 @@ export async function geminiStream(opts: {
   throw new Error('Too many tool rounds');
 }
 
-async function imagePart(url: string): Promise<Part | null> {
-  try {
-    const r = await fetch(url, { headers: { 'user-agent': env.wikimediaUA } });
-    if (!r.ok) return null;
-    const mimeType = (r.headers.get('content-type') || 'image/jpeg').split(';')[0];
-    const data = Buffer.from(await r.arrayBuffer()).toString('base64');
-    return { inlineData: { mimeType, data } };
-  } catch { return null; }
+/** Fetch an image for Gemini. Throws if it can't, so the caller never asks about a picture the model can't see. */
+async function imagePart(url: string): Promise<Part> {
+  const ua = /set WIKIMEDIA_USER_AGENT/.test(env.wikimediaUA) ? `ChalkLessons/1.0 (${env.siteUrl})` : env.wikimediaUA;
+  const r = await fetch(url, { headers: { 'user-agent': ua }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(`image fetch ${r.status}`);
+  const mimeType = (r.headers.get('content-type') || 'image/jpeg').split(';')[0];
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(mimeType)) throw new Error(`image type ${mimeType}`);
+  const data = Buffer.from(await r.arrayBuffer()).toString('base64');
+  return { inlineData: { mimeType, data } };
 }
 
 export async function geminiQuick(opts: { system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; kind?: string }) {
@@ -153,7 +154,7 @@ export async function geminiQuick(opts: { system: string; content: Anthropic.Con
   if (typeof opts.content === 'string') parts.push({ text: opts.content });
   else for (const b of opts.content) {
     if (b.type === 'text') parts.push({ text: b.text });
-    else if (b.type === 'image' && b.source.type === 'url') { const p = await imagePart(b.source.url); if (p) parts.push(p); }
+    else if (b.type === 'image' && b.source.type === 'url') parts.push(await imagePart(b.source.url));
   }
   const res = await call('generateContent', {
     systemInstruction: { parts: [{ text: opts.system }] },

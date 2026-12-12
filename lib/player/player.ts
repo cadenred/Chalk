@@ -253,6 +253,7 @@ export class Player {
       case 'plan': return 'Planning the lesson';
       case 'circuit': return 'Working out the circuit';
       case 'image': return 'Finding a picture';
+      case 'map': return 'Drawing the map';
       case 'voice': return 'Getting the voice ready';
       default: return i === 0 ? (stage === 'first' ? 'Getting the first step ready' : 'Reading your question') : `Getting step ${i + 1} ready`;
     }
