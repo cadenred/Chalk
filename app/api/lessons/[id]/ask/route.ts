@@ -1,7 +1,9 @@
 import { generateAside } from '@/lib/server/asides';
 import { usageScope } from '@/lib/server/usage';
 import { aiOn, env, mode } from '@/lib/server/env';
-import { fail, ndjson, readJson, str } from '@/lib/server/http';
+import { fail, ndjson } from '@/lib/server/http';
+import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
+import { AskBody, parseBody } from '@/lib/server/schemas';
 import { lessonContext } from '@/lib/server/lessonctx';
 import { askPrompt } from '@/lib/server/prompts';
 import { admin, currentUser } from '@/lib/server/supabase';
@@ -18,23 +20,36 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
 async function handle(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const body = await readJson(req);
-  const question = str(body?.question, 400);
+  const body = await parseBody(req, AskBody, "I didn't catch a question.");
+  if (body instanceof Response) return body;
+  const question = body.question;
   if (!question) return fail(400, "I didn't catch a question.");
   if (!aiOn) return fail(503, 'Questions need the AI key.', 'no_ai');
-  const idx = Number(body?.step);
+  const idx = body.step;
   const ctx = await lessonContext(id, idx);
   if (!ctx) return fail(404, 'Step not found.');
   if (mode === 'full') {
     const user = await currentUser();
     if (!user) return fail(401, 'Sign in to ask questions.');
+    const limited = await rateLimit(req, 'ask', LIMITS.ask, user.id);
+    if (limited) return limited;
     const { count } = await admin().from('questions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('lesson_id', id);
-    if (!user.owner && (count ?? 0) >= env.asksPerLesson) return fail(429, `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
+    let cap = env.asksPerLesson;
+    if (!user.owner && (count ?? 0) >= cap) {
+      // Pass holders have unlimited questions, with a quiet fair-use ceiling.
+      const { data: pr } = await admin().from('profiles').select('pass_until').eq('id', user.id).maybeSingle();
+      if (pr?.pass_until && new Date(pr.pass_until).getTime() > Date.now()) cap = env.asksPerLesson * 4;
+    }
+    if (!user.owner && (count ?? 0) >= cap) return fail(429, cap > env.asksPerLesson ? "That's a lot of questions on one lesson. Start a follow-up lesson to keep going." : `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
     await admin().from('questions').insert({ user_id: user.id, lesson_id: id, question });
   }
-  const said = (Array.isArray(body?.said) ? body!.said : []).map((s) => str(s, 400)).slice(-8);
+  else {
+    const limited = await rateLimit(req, 'ask', LIMITS.ask);
+    if (limited) return limited;
+  }
+  const said = body.said;
   return ndjson(async (emit, signal) => {
-    await generateAside({ kind: 'ask', emit, signal, prompt: askPrompt(ctx.title, ctx.step.title, question, said, body?.board ?? [], ctx.refs) });
+    await generateAside({ kind: 'ask', emit, signal, prompt: askPrompt(ctx.title, ctx.step.title, question, said, body.board, ctx.refs) });
     emit({ type: 'end' });
   }, req);
 }

@@ -18,7 +18,8 @@ export function ndjson(run: (emit: (l: Line) => void, signal: AbortSignal) => Pr
       } catch (e) {
         const code = (e as { code?: string }).code || 'gen';
         console.error('[chalk] stream error', e);
-        emit({ type: 'error', message: e instanceof Error && code !== 'gen' ? e.message : 'Something went wrong writing this. Try again.', code });
+        // Only our own friendly errors (with a code) are shown; anything unexpected stays in the server log.
+        emit({ type: 'error', message: e instanceof Error && code !== 'gen' && (e as { code?: string }).code ? e.message.slice(0, 240) : 'Something went wrong writing this. Try again.', code });
       }
       open = false;
       try { ctrl.close(); } catch { /* already closed */ }

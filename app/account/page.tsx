@@ -1,67 +1,100 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
+import { daysLeft } from '@/lib/plans';
 import { Menu } from '@/components/Menu';
+import { openHelp } from '@/components/Help';
+import { openInstall, useInstall } from '@/components/Install';
 import { useApp } from '@/lib/client/app';
 
-const maskEmail = (e: string) => { const [u, d] = e.split('@'); return `${u.slice(0, 2)}•••@${d}`; };
-const mask = (p?: string | null) => {
-  if (!p) return '';
-  const d = p.replace(/\D/g, '');
-  return d.length > 6 ? `+${d.slice(0, 3)} ${d.slice(3, 5)} ••• ${d.slice(-4)}` : p;
-};
+const THEMES = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
+
+/** System / Light / Dark, saved on this device. */
+function ThemePicker() {
+  const [t, setT] = useState('system');
+  useEffect(() => { setT(localStorage.getItem('chalk_theme') || 'system'); }, []);
+  const pick = (id: string) => {
+    setT(id);
+    if (id === 'system') localStorage.removeItem('chalk_theme'); else localStorage.setItem('chalk_theme', id);
+    window.dispatchEvent(new Event('chalk:theme'));
+  };
+  return (
+    <div className="themeseg" role="radiogroup" aria-label="Theme">
+      {THEMES.map((x) => <button key={x.id} role="radio" aria-checked={t === x.id} className={t === x.id ? 'sel' : ''} onClick={() => pick(x.id)}>{x.label}</button>)}
+    </div>
+  );
+}
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 export default function Account() {
   const { config, me, supabase, refreshMe, toast } = useApp();
+  const { can: canInstall } = useInstall();
   const router = useRouter();
   const local = me?.local || config?.mode === 'local';
-  const packs = config?.packs || [];
+  const signedIn = !local && !!me?.signedIn;
+
   async function signOut() {
     await supabase()?.auth.signOut();
     await refreshMe();
     toast('Signed out');
     router.push('/');
   }
+
+  // What the user has right now, in one line.
+  let plan = '';
+  if (signedIn && me) {
+    if (me.unlimited) plan = 'Unlimited';
+    else if (me.pass) plan = `${me.pass.name} · ${plural(daysLeft(me.pass.until), 'day')} left`;
+    else {
+      const n = (me.freeLessons ?? 0) + (me.credits ?? 0);
+      plan = n ? `${plural(n, 'lesson')} left` : 'No lessons left';
+    }
+  }
+
+  // Quiet setup hint, only when admin can't work on this server at all.
+  const hint = me?.adminOff === 'local'
+    ? 'Local mode: SUPABASE_SECRET_KEY isn’t set, so sign-in and Admin are off on this server.'
+    : me?.adminOff === 'no_owners'
+      ? 'Admin is off: OWNER_EMAILS isn’t set on this server.'
+      : '';
+
   return (
     <main className="screen page" aria-label="Account">
       <Menu />
       <div className="bar"><b>Account</b></div>
+
       <div className="acct">
         <div className="who">
-          <span className="av ic"><Icon name="user" /></span>
+          {me?.avatar
+            // eslint-disable-next-line @next/next/no-img-element
+            ? <img className="av" src={me.avatar} alt="" referrerPolicy="no-referrer" />
+            : <span className="av ic"><Icon name="user" /></span>}
           <div>
-            <b>{local ? 'This device' : me?.signedIn ? (me.email ? 'Google account' : 'Your phone') : 'Not signed in'}</b>
-            <span>{local ? 'Local mode: no accounts or payments' : me?.signedIn ? (me.email ? maskEmail(me.email) : mask(me.phone ?? null)) : 'Continue with Google to start'}</span>
+            <b>{local ? 'This device' : signedIn ? (me?.name || 'Your account') : 'Not signed in'}</b>
+            <span>{local ? 'No accounts in local mode' : signedIn ? (me?.email || me?.phone || '') : 'Continue with Google to start'}</span>
           </div>
         </div>
-        {!local && me?.signedIn && me.unlimited && <p className="muted" style={{ margin: '14px 4px 0' }}>Unlimited lessons and questions.</p>}
-        {!local && me?.signedIn && !me.unlimited && (
-          <div className="nums">
-            <div><b>{me.freeLessons ?? 0}</b><span>free lessons</span></div>
-            <div><b>{me.credits ?? 0}</b><span>credits</span></div>
-          </div>
+        {signedIn && (
+          <Link className="planrow" href="/credits">
+            <span><small>Your plan</small>{plan}</span>
+            <em>Plans</em>
+          </Link>
         )}
-        {!local && (me?.signedIn
-          ? (me.unlimited ? <Link className="btn pri" style={{ width: '100%', marginTop: 18 }} href="/costs">Costs</Link> : <Link className="btn pri" style={{ width: '100%' }} href="/credits">Buy credits</Link>)
-          : <Link className="btn pri" style={{ width: '100%', marginTop: 18 }} href="/login?next=/account">Sign in</Link>)}
+        {!local && me && !me.signedIn && <Link className="btn pri" style={{ width: '100%', marginTop: 18 }} href="/login?next=/account">Sign in</Link>}
       </div>
-      <h2 className="sec">How credits work</h2>
-      <ul className="rules">
-        <li><span>Library lessons</span><span>Free</span></li>
-        <li><span>The demo lesson</span><span>Free</span></li>
-        <li><span>Your first lessons</span><span>{me?.signedIn ? 'Free on sign-up' : `${me?.freeLessons ?? 2} free`}</span></li>
-        <li><span>New lesson you ask for</span><span>1 credit</span></li>
-        <li><span>Questions during a lesson</span><span>Up to 10 included</span></li>
-        <li><span>Packs</span><span>{packs.length ? packs.map((p) => `${p.credits} for GH₵ ${p.ghs}`).join(' · ') : 'One-time'}</span></li>
-        <li><span>Subscriptions</span><span>None. Credits don&rsquo;t expire</span></li>
+
+      <ul className="rows">
+        <li className="themerow"><span>Theme</span><ThemePicker /></li>
+        {canInstall && <li><button onClick={openInstall}><span className="ic"><Icon name="install" /></span>Install Chalk</button></li>}
+        <li><button onClick={openHelp}><span className="ic"><Icon name="help" /></span>Help</button></li>
+        {signedIn && me?.unlimited && <li><Link href="/admin"><span className="ic"><Icon name="user" /></span>Admin</Link></li>}
+        {signedIn && <li><button onClick={signOut}><span className="ic"><Icon name="back" /></span>Sign out</button></li>}
       </ul>
-      <h2 className="sec">Settings</h2>
-      <ul className="rules">
-        <li><span>Narration voice</span><span>{config?.tts ? 'English (UK)' : 'Device voice'}</span></li>
-        <li><span>Captions</span><span>On</span></li>
-      </ul>
-      {!local && me?.signedIn && <button className="btn" style={{ margin: '22px 6px 40px', alignSelf: 'flex-start' }} onClick={signOut}>Sign out</button>}
+
+      {hint && <p className="acct-hint">{hint}</p>}
     </main>
   );
 }

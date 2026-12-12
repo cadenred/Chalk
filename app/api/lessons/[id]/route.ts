@@ -1,4 +1,4 @@
-import { DEMO, DEMO_ID } from '@/lib/demo';
+import { staticLesson } from '@/lib/demo';
 import { fail, json } from '@/lib/server/http';
 import { mode } from '@/lib/server/env';
 import { store } from '@/lib/server/store';
@@ -9,15 +9,16 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (id === DEMO_ID) {
-    const meta: LessonMeta = { id, title: DEMO.outline.title, query: "Teach me Thevenin's theorem", subject: DEMO.outline.subject, status: 'complete', outline: DEMO.outline, stepCount: DEMO.steps.length, demo: true };
+  const st = staticLesson(id);
+  if (st) {
+    const meta: LessonMeta = { id, title: st.outline.title, query: st.query, subject: st.outline.subject, status: 'complete', outline: st.outline, stepCount: st.steps.length, demo: true };
     return json(meta);
   }
   try {
     return await load(id);
   } catch (e) {
     console.error('[chalk] lesson meta', e);
-    return fail(500, `Server error while opening the lesson: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
+    return fail(500, 'The server had a problem opening this lesson. Try again.');
   }
 }
 

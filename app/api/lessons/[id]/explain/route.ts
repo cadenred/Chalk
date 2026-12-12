@@ -1,7 +1,10 @@
 import { generateAside } from '@/lib/server/asides';
 import { usageScope } from '@/lib/server/usage';
-import { aiOn } from '@/lib/server/env';
-import { fail, ndjson, readJson, str } from '@/lib/server/http';
+import { aiOn, mode } from '@/lib/server/env';
+import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
+import { ExplainBody, parseBody } from '@/lib/server/schemas';
+import { currentUser } from '@/lib/server/supabase';
+import { fail, ndjson } from '@/lib/server/http';
 import { lessonContext } from '@/lib/server/lessonctx';
 import { explainPrompt } from '@/lib/server/prompts';
 import { store } from '@/lib/server/store';
@@ -18,17 +21,25 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
 
 async function handle(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const body = await readJson(req);
-  const idx = Number(body?.step);
-  const ref = str(body?.ref, 120);
+  const body = await parseBody(req, ExplainBody, 'Nothing tapped.');
+  if (body instanceof Response) return body;
+  const idx = body.step;
+  const ref = body.ref;
   if (!ref) return fail(400, 'Nothing tapped.');
   const ctx = await lessonContext(id, idx);
   if (!ctx) return fail(404, 'Step not found.');
-  const label = ctx.refs[ref] || str(body?.label, 80) || ref;
+  // Only things that are really on this lesson's board can be explained (no made-up refs).
+  if (!ctx.knows(ref)) return fail(404, 'That part is not on the board.');
+  const label = ctx.refs[ref] || body.label || ref;
   const cached = await store.getAside(id, idx, 'explain', ref);
   if (cached?.length) return ndjson(async (emit) => { cached.forEach((s) => emit({ type: 'seg', ...s })); emit({ type: 'end' }); });
   if (!aiOn) return fail(503, 'Explanations need the AI key.', 'no_ai');
-  const mentions = (Array.isArray(body?.mentions) ? body!.mentions : []).map((m) => str(m, 400)).filter(Boolean).slice(-6);
+  // A new explanation costs an AI call: signed-in people only (full mode), rate limited.
+  const user = mode === 'full' ? await currentUser() : null;
+  if (mode === 'full' && !user) return fail(401, 'Sign in to ask about this part.');
+  const limited = await rateLimit(req, 'aside', LIMITS.aside, user?.id);
+  if (limited) return limited;
+  const mentions = body.mentions;
   return ndjson(async (emit, signal) => {
     const segs = await generateAside({
       kind: 'explain', label, emit, signal, storeAudioUnder: `${id}/aside/explain-${idx}`,

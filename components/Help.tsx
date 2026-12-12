@@ -27,10 +27,11 @@ const GUIDE: { icon: string; title: string; text: string }[] = [
 ];
 
 const FAQ: { q: string; a: string }[] = [
-  { q: 'How do credits work?', a: 'Each new lesson you ask for uses one lesson from your balance. New accounts start with free lessons. Library lessons are free to watch as often as you like, and questions during a lesson are included.' },
+  { q: 'How does paying work?', a: 'A new lesson is one Chalk builds just for you. Your first few are free. After that, a pass gives you unlimited new lessons for a set time, or Starter gives you a few. You pay once with MoMo and nothing renews. Lessons already in the library are always free to watch, and questions during a lesson are included.' },
   { q: 'Why did a lesson fail?', a: 'Usually a weak connection or the AI being busy. Tap Retry on the step that failed; earlier steps are kept. If the very first step fails, the lesson is refunded automatically.' },
   { q: 'What happens to my questions?', a: 'Your question is sent to our AI provider to write the lesson. Finished lessons join the shared library so others can watch them. Your name and account are never shown on a lesson.' },
   { q: 'Can I get a refund?', a: 'Lessons that fail to start are refunded to your balance on their own. For payment problems, message us on WhatsApp with the time and amount and we will sort it out.' },
+  { q: 'What does Chalk keep about me?', a: 'Your Google name, email and photo, the lessons you make, the questions you ask, and your payments. The app owner can see these to run Chalk. Nothing is sold or shared.' },
   { q: 'Does it work offline?', a: 'Lessons you have watched are kept on your phone and replay without data. New lessons and questions need a connection.' },
 ];
 
@@ -74,7 +75,7 @@ export function HelpSheet() {
           ))}
         </ul>
         {config?.help && (
-          <a className="btn pri wa" href={`/api/help/whatsapp?screen=${encodeURIComponent(path)}`} target="_blank" rel="noopener noreferrer">Talk to us on WhatsApp</a>
+          <a className="btn pri wa" href={`/api/help/whatsapp?screen=${encodeURIComponent(path)}`}>Talk to us on WhatsApp</a>
         )}
       </div>
     </>

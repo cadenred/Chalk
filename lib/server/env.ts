@@ -1,5 +1,6 @@
 import 'server-only';
 import type { ClientConfig } from '../types';
+import { emailList } from '../email';
 
 const e = (k: string) => (process.env[k] || '').trim();
 
@@ -22,13 +23,15 @@ export const env = {
   ownerPhones: e('OWNER_PHONES').split(',').map((s) => s.replace(/\D/g, '').replace(/^0/, '233')).filter(Boolean),
   // If set, an owner number can only be registered with this password (stops someone else claiming it first).
   ownerPassword: e('OWNER_PASSWORD'),
-  // Owner Google accounts (comma-separated emails): unlimited, like OWNER_PHONES.
-  ownerEmails: e('OWNER_EMAILS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
+  // Owner Google accounts (comma-separated emails): unlimited, like OWNER_PHONES, and can open Admin.
+  // Case, spaces, quotes and Gmail dots don't matter (see lib/email.ts).
+  ownerEmails: emailList(e('OWNER_EMAILS')),
   // Free lessons a new account gets, and how many new accounts one network (IP) can claim them for per day.
   signupFree: parseInt(e('CHALK_SIGNUP_FREE') || '2', 10),
   signupsPerIpDay: parseInt(e('CHALK_SIGNUPS_PER_IP_DAY') || '3', 10),
   // Help sheet's WhatsApp contact. Server only: the number never reaches the page.
-  whatsappNumber: e('WHATSAPP_NUMBER').replace(/\D/g, '').replace(/^0/, '233'),
+  // Any format works: 0509298802, +233 50 929 8802, 00233509298802 -> 233509298802
+  whatsappNumber: e('WHATSAPP_NUMBER').replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '233'),
   // Paystack public key (pk_...). Safe in the browser; the MoMo flow itself only needs the secret key.
   paystackPublic: e('NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY'),
   siteUrl: e('NEXT_PUBLIC_SITE_URL') || 'http://localhost:3000',
@@ -48,19 +51,32 @@ export const provider: 'claude' | 'gemini' = (() => {
 })();
 export const aiOn = env.fakeAi || (provider === 'gemini' ? !!env.geminiKey : !!env.anthropicKey);
 
+export interface Plan { id: string; kind: 'pass' | 'pack'; name: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }
+
 /**
- * Credit packs, from CHALK_PACKS as "credits:cedis" pairs, e.g. "5:10,15:25,40:60".
- * Change prices in Vercel's env settings and redeploy; no code change. The biggest pack gets "Best value".
+ * Prices, all from env so they change without code (edit in Vercel, then redeploy):
+ *  CHALK_PASSES      "Name:days:cedis" list, shown in this order. Default "Semester Pass:120:179,Month Pass:30:59,Week Pass:7:25".
+ *  CHALK_RECOMMENDED name of the pass to raise and pre-select. Default "Month Pass".
+ *  CHALK_STARTER     "lessons:cedis" for the small one-off pack. Default "5:10". Empty "0" hides it.
+ *  CHALK_FAIR_USE_DAY hidden cap on new lessons per day for pass holders. Default 10.
  */
-export const PACKS: { credits: number; ghs: number; badge?: string }[] = (() => {
-  const raw = e('CHALK_PACKS') || '5:10,15:25,40:60';
-  const list = raw.split(',').map((p) => p.split(':').map((x) => Number(x.trim())))
-    .filter(([c, g]) => Number.isInteger(c) && c > 0 && g > 0 && g <= 10000)
-    .map(([credits, ghs]) => ({ credits, ghs } as { credits: number; ghs: number; badge?: string }));
-  const packs = list.length ? list : [{ credits: 5, ghs: 10 }, { credits: 15, ghs: 25 }, { credits: 40, ghs: 60 }];
-  if (packs.length > 1) packs[packs.length - 1].badge = 'Best value';
-  return packs;
+export const PLANS: Plan[] = (() => {
+  const plans: Plan[] = [];
+  const raw = e('CHALK_PASSES') || 'Semester Pass:120:179,Month Pass:30:59,Week Pass:7:25';
+  raw.split(',').forEach((x, i) => {
+    const [name, d, g] = x.split(':').map((y) => y.trim());
+    const days = Number(d), ghs = Number(g);
+    if (name && Number.isInteger(days) && days > 0 && days <= 400 && ghs > 0 && ghs <= 10000) plans.push({ id: `pass${i}`, kind: 'pass', name: name.slice(0, 40), days, ghs });
+  });
+  const rec = (e('CHALK_RECOMMENDED') || 'Month Pass').toLowerCase();
+  const hit = plans.find((p) => p.name.toLowerCase() === rec) || plans[Math.floor(plans.length / 2)];
+  if (hit) hit.recommended = true;
+  const [l, g] = (e('CHALK_STARTER') || '5:10').split(':').map((y) => Number(y.trim()));
+  if (Number.isInteger(l) && l > 0 && g > 0 && g <= 10000) plans.push({ id: 'starter', kind: 'pack', name: 'Starter', lessons: l, ghs: g });
+  return plans;
 })();
+
+export const fairUseDay = Math.max(1, parseInt(e('CHALK_FAIR_USE_DAY') || '10', 10) || 10);
 
 export function clientConfig(): ClientConfig {
   return {
@@ -71,8 +87,9 @@ export function clientConfig(): ClientConfig {
     payments: mode === 'full' && !!env.paystackSecret,
     supabaseUrl: mode === 'full' ? env.supabaseUrl : undefined,
     supabaseKey: mode === 'full' ? env.supabaseKey : undefined,
-    packs: PACKS,
+    plans: PLANS,
     help: !!env.whatsappNumber,
+    signupFree: env.signupFree,
     paystackPublicKey: env.paystackPublic || undefined,
   };
 }

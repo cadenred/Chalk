@@ -1,5 +1,7 @@
 import { mode } from '@/lib/server/env';
-import { json, readJson, str } from '@/lib/server/http';
+import { json } from '@/lib/server/http';
+import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
+import { ProgressBody, parseBody } from '@/lib/server/schemas';
 import { userClient, currentUser } from '@/lib/server/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -19,9 +21,12 @@ export async function POST(req: Request) {
   if (mode !== 'full') return json({ ok: true });
   const u = await currentUser();
   if (!u) return json({ ok: false });
-  const b = await readJson(req);
-  const step = b?.step === null ? null : Number.isInteger(b?.step) ? (b!.step as number) : null;
+  const limited = await rateLimit(req, 'progress', LIMITS.progress, u.id);
+  if (limited) return limited;
+  const b = await parseBody(req, ProgressBody);
+  if (b instanceof Response) return b;
+  // Written as the user (not the secret key), so the database only lets them touch their own row.
   const sb = await userClient();
-  await sb.from('progress').upsert({ user_id: u.id, lesson_id: str(b?.id, 80), title: str(b?.title, 120), step, updated_at: new Date().toISOString() });
+  await sb.from('progress').upsert({ user_id: u.id, lesson_id: b.id, title: b.title, step: b.step, updated_at: new Date().toISOString() });
   return json({ ok: true });
 }

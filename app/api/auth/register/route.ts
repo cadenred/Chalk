@@ -1,9 +1,15 @@
 import { env, mode } from '@/lib/server/env';
-import { fail, json, readJson, str } from '@/lib/server/http';
+import { timingSafeEqual, createHash } from 'crypto';
+import { fail, json } from '@/lib/server/http';
+import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
+import { RegisterBody, parseBody } from '@/lib/server/schemas';
 import { admin, isOwnerPhone } from '@/lib/server/supabase';
 import { loginEmail, toE164 } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
+
+/** Compare secrets in constant time (no timing hints). */
+const same = (a: string, b: string) => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest());
 
 /**
  * Create a phone + password account for an owner number (OWNER_PHONES), locked to OWNER_PASSWORD.
@@ -11,14 +17,16 @@ export const dynamic = 'force-dynamic';
  */
 export async function POST(req: Request) {
   if (mode !== 'full') return fail(400, 'Accounts are off on this server.');
-  const body = await readJson(req);
-  const phone = toE164(str(body?.phone, 30));
-  const password = typeof body?.password === 'string' ? body.password : '';
+  const limited = await rateLimit(req, 'register', LIMITS.register);
+  if (limited) return limited;
+  const body = await parseBody(req, RegisterBody, 'Use a password of at least 6 characters.');
+  if (body instanceof Response) return body;
+  const phone = toE164(body.phone);
+  const password = body.password;
   if (!phone) return fail(400, 'Enter your phone number, e.g. 024 123 4567.');
-  if (password.length < 6 || password.length > 72) return fail(400, 'Use a password of at least 6 characters.');
   // New accounts sign up with Google. Phone + password is kept only for owner numbers.
   if (!isOwnerPhone(phone)) return fail(403, 'New accounts use Continue with Google.', 'google_only');
-  if (env.ownerPassword && password !== env.ownerPassword) return fail(403, 'Wrong password.');
+  if (env.ownerPassword && !same(password, env.ownerPassword)) return fail(403, 'Wrong password.');
 
   const { data, error } = await admin().auth.admin.createUser({
     email: loginEmail(phone),

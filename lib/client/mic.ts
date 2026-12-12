@@ -24,10 +24,13 @@ function opusMime() {
 }
 
 export function canListen(serverStt: boolean) {
+  // The mic only works on https or localhost.
+  if (typeof window !== 'undefined' && window.isSecureContext === false) return false;
   return (serverStt && !!opusMime() && typeof navigator.mediaDevices?.getUserMedia === 'function') || !!recognitionCtor();
 }
 
 export function startListening(serverStt: boolean, onPartial: (t: string) => void): Listening | null {
+  if (typeof window !== 'undefined' && window.isSecureContext === false) return null;
   const mime = opusMime();
   if (serverStt && mime && typeof navigator.mediaDevices?.getUserMedia === 'function') return recordToServer(mime);
   const Ctor = recognitionCtor();

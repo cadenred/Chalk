@@ -1,5 +1,5 @@
 import { mode } from '@/lib/server/env';
-import { validSignature } from '@/lib/server/paystack';
+import { settle, validSignature } from '@/lib/server/paystack';
 import { admin } from '@/lib/server/supabase';
 
 export const dynamic = 'force-dynamic';
@@ -13,7 +13,8 @@ export async function POST(req: Request) {
   try { ev = JSON.parse(raw); } catch { return new Response('bad json', { status: 400 }); }
   const ref = ev.data?.reference;
   if (ref && ev.event === 'charge.success' && ev.data?.status === 'success') {
-    await admin().rpc('credit_payment', { p_ref: ref, p_raw: ev.data });
+    // signature is valid, but still confirm with Paystack before granting anything
+    await settle(ref);
   } else if (ref && ev.event === 'charge.failed') {
     await admin().from('payments').update({ status: 'failed', raw: ev.data }).eq('reference', ref).eq('status', 'pending');
   }

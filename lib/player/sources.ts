@@ -1,5 +1,5 @@
 /* Where steps come from: the network (generated or stored lessons) or the bundled demo. */
-import { DEMO, DEMO_ID } from '../demo';
+import { staticLesson, DEMO, type StaticLesson } from '../demo';
 import type { Outline, Seg, Step } from '../types';
 import type { AskContext, LessonSource } from './player';
 import { LiveSegs, LiveStep, streamSegs, streamStep } from './stream';
@@ -78,14 +78,20 @@ export class NetSource implements LessonSource {
 
 export class DemoSource implements LessonSource {
   readonly live = false;
-  outline = DEMO.outline;
-  private steps = DEMO.steps.map((s) => LiveStep.from(structuredClone(s)));
+  private L: StaticLesson;
+  outline;
+  private steps;
+  constructor(private id = 'demo') {
+    this.L = staticLesson(id) ?? DEMO;
+    this.outline = this.L.outline;
+    this.steps = this.L.steps.map((s) => LiveStep.from(structuredClone(s)));
+  }
   onOutline() {}
   peek(i: number) { return this.steps[i]; }
   getStep(i: number) { return this.steps[i] ?? LiveStep.from({ index: i, chapter: 0, title: '', clear: false, elements: [], segs: [], refs: {} }); }
   simpler(step: Step) { return LiveSegs.of(step.simpler ?? []); }
   explain(_step: Step, ref: string, label: string) {
-    const x = DEMO.explain[ref];
+    const x = this.L.explain[ref];
     if (!x) return LiveSegs.of([{ say: `That's ${label}.`, do: [{ at: 0, op: 'scene.board.highlight', ref }] }]);
     const title = x.label.replace(/_/g, '');
     const seg: Seg = { say: `How did ${title} come up? ${x.say}`, do: [{ at: 0, op: 'scene.board.highlight', ref }, { at: 1, op: 'scene.pointer.at', ref }, { at: 3, op: 'scene.board.note', text: x.note }] };
@@ -93,7 +99,7 @@ export class DemoSource implements LessonSource {
   }
   ask(step: Step, question: string, ctx: AskContext) {
     const out = new LiveSegs();
-    streamSegs(`/api/lessons/${DEMO_ID}/ask`, { step: step.index, question, ...ctx }, out);
+    streamSegs(`/api/lessons/${encodeURIComponent(this.id)}/ask`, { step: step.index, question, ...ctx }, out);
     return out;
   }
 }

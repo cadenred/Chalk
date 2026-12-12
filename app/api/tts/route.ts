@@ -1,21 +1,38 @@
 import { createHash } from 'crypto';
-import { env } from '@/lib/server/env';
-import { fail, json, readJson, str } from '@/lib/server/http';
+import { DEMO, ABOUT } from '@/lib/demo';
+import { env, mode } from '@/lib/server/env';
+import { fail, json } from '@/lib/server/http';
+import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
+import { TtsBody, parseBody } from '@/lib/server/schemas';
 import { store } from '@/lib/server/store';
+import { currentUser } from '@/lib/server/supabase';
 import { synthesize } from '@/lib/server/voice';
 
 export const dynamic = 'force-dynamic';
 
-/** Voice one sentence on demand (used by the bundled demo). Results are cached, so each sentence is paid for once. */
+// Sentences of the built-in lessons: anyone may have these voiced (they're cached after the first time).
+const BUILT_IN = new Set<string>();
+for (const l of [DEMO, ABOUT]) {
+  for (const s of l.steps) [...s.segs, ...(s.simpler || [])].forEach((g) => BUILT_IN.add(g.say.trim()));
+  Object.values(l.explain || {}).forEach((x) => BUILT_IN.add(x.say.trim()));
+}
+
+/** Voice one sentence on demand (the bundled lessons, and a fallback when a step's audio is missing). Each sentence is paid for once. */
 export async function POST(req: Request) {
   if (!env.googleKey) return fail(503, 'No voice key.', 'no_tts');
-  const body = await readJson(req);
-  const text = str(body?.text, 600);
+  const body = await parseBody(req, TtsBody, 'No text.');
+  if (body instanceof Response) return body;
+  const text = body.text;
   if (!text) return fail(400, 'No text.');
-  const marks = (Array.isArray(body?.marks) ? body!.marks : []).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 200).slice(0, 40);
+  // Anything else needs a signed-in person, so this can't be used as a free voice service.
+  const user = mode === 'full' && !BUILT_IN.has(text) ? await currentUser() : null;
+  if (mode === 'full' && !BUILT_IN.has(text) && !user) return fail(401, 'Sign in to hear this.');
+  const marks = body.marks;
   const key = createHash('sha1').update(`${env.ttsVoice}|${text}|${marks.join(',')}`).digest('hex');
   const hit = await store.getAside('tts', 0, 'tts', key).catch(() => null);
   if (hit?.[0]?.audio) return json(hit[0].audio);
+  const limited = await rateLimit(req, 'tts', LIMITS.tts, user?.id);
+  if (limited) return limited;
   const r = await synthesize(text, marks);
   if (!r) return fail(502, 'Voice failed.');
   let src: string;

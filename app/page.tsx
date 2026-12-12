@@ -3,9 +3,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { Menu } from '@/components/Menu';
+import { Landing } from '@/components/Landing';
 import { useApp } from '@/lib/client/app';
 import { startListening, type Listening } from '@/lib/client/mic';
 import { unlockAudio } from '@/lib/player/voice';
+import { isAboutApp } from '@/lib/about';
+
+interface Clarify { question: string; options: { label: string; query: string }[] }
 
 interface Hit { id: string; title: string; score?: number }
 
@@ -16,7 +20,7 @@ function Home() {
   const [q, setQ] = useState(sp.get('q') || '');
   const [hit, setHit] = useState<Hit | null>(null);
   const [listening, setListening] = useState(false);
-  const [sheet, setSheet] = useState<{ text: string } | null>(null);
+  const [sheet, setSheet] = useState<{ text: string; clarify?: Clarify } | null>(null);
   const [busy, setBusy] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const lis = useRef<Listening | null>(null);
@@ -48,14 +52,30 @@ function Home() {
   async function ask(text: string) {
     text = text.trim();
     if (!text) { ta.current?.focus(); return; }
+    if (isAboutApp(text)) { router.push('/l/about'); return; }
     if (config && !config.ai) { toast('New lessons need the AI key. The library and demo still work.'); return; }
     if (config?.mode === 'full') {
       const m = me ?? (await refreshMe());
       if (!m?.signedIn) { router.push('/login?next=' + encodeURIComponent('/?q=' + text)); return; }
+      // Show the confirm sheet now; the meaning check runs while it's open.
       setSheet({ text });
+      intent(text).then((c) => { if (c) setSheet((s) => (s && s.text === text ? { text, clarify: c } : s)); });
       return;
     }
+    setBusy(true);
+    const c = await intent(text);
+    setBusy(false);
+    if (c) { setSheet({ text, clarify: c }); return; }
     start(text);
+  }
+
+  async function intent(text: string): Promise<Clarify | null> {
+    try {
+      const r = await fetch('/api/intent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) });
+      const j = await r.json();
+      if (j.about) { router.push('/l/about'); return null; }
+      return j.clarify ?? null;
+    } catch { return null; }
   }
 
   async function start(text: string) {
@@ -91,13 +111,26 @@ function Home() {
     }
     unlockAudio();
     const l = startListening(!!config?.stt, (t) => setQ(t));
-    if (!l) { toast('Voice input is not available in this browser. Type instead.'); ta.current?.focus(); return; }
+    if (!l) { toast(window.isSecureContext === false ? 'The mic needs a secure link. Type instead.' : 'Voice input is not available in this browser. Type instead.'); ta.current?.focus(); return; }
     lis.current = l;
     setListening(true);
   }
 
+  // Signed-out visitors see the landing page; signed-in users get the search. Wait until we know which.
+  // ?landing=1 previews it while signed in. In local mode (no accounts) it shows until "Try it free" is tapped once.
+  const wantsAsk = !!(sp.get('q') || sp.get('new'));
+  if (sp.get('landing') === '1') return <Landing />;
+  if (!wantsAsk) {
+    if (!config || !me) return <main className="screen home" aria-busy="true" />;
+    const localIn = me.local && typeof window !== 'undefined' && localStorage.getItem('chalk_local_in') === '1';
+    if (!me.signedIn && !localIn) return <Landing />;
+  }
+
   const has = !!q.trim();
   const left = me?.unlimited ? Infinity : me?.freeLessons ?? 0, credits = me?.credits ?? 0;
+  const local = config?.mode !== 'full';
+  const canStart = local || !!me?.unlimited || !!me?.pass || left > 0 || credits > 0;
+  const note = me?.unlimited ? 'Unlimited on your account.' : me?.pass ? `Included in your ${me.pass.name}.` : left > 0 ? `Uses 1 of your ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} lessons.` : "You're out of lessons. Top up to start this one.";
   return (
     <main className="screen home">
       <Menu />
@@ -123,18 +156,32 @@ function Home() {
           <div className="scrim" onClick={() => setSheet(null)} />
           <div className="sheet" role="dialog" aria-label="New lesson">
             <div className="grab" />
-            <h3>&ldquo;{sheet.text}&rdquo;</h3>
-            <p className="muted">
-              {me?.unlimited ? 'Unlimited on your account.' : left > 0 ? `Uses 1 of your ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} credits.` : "You're out of lessons. Top up to start this one."}
-            </p>
-            <div className="row">
-              <button className="btn" onClick={() => setSheet(null)}>Cancel</button>
-              {left > 0 || credits > 0 ? (
-                <button className="btn pri" disabled={busy} onClick={() => start(sheet.text)}>{busy ? 'Starting…' : 'Start lesson'}</button>
-              ) : (
-                <button className="btn pri" onClick={() => router.push('/credits?wall=1')}>Top up</button>
-              )}
-            </div>
+            {sheet.clarify ? (
+              <>
+                <h3>{sheet.clarify.question}</h3>
+                <div className="chips">
+                  {sheet.clarify.options.map((o) => (
+                    <button key={o.label} className="chip" disabled={busy || !canStart} onClick={() => start(o.query)}>{o.label}</button>
+                  ))}
+                  <button className="chip ghost" onClick={() => { setSheet(null); setQ(sheet.text); setTimeout(() => ta.current?.focus(), 50); }}>Something else</button>
+                </div>
+                {config?.mode === 'full' && <p className="muted">{note}</p>}
+                {!canStart && <div className="row"><button className="btn pri" onClick={() => router.push('/credits?wall=1')}>Top up</button></div>}
+              </>
+            ) : (
+              <>
+                <h3>&ldquo;{sheet.text}&rdquo;</h3>
+                <p className="muted">{note}</p>
+                <div className="row">
+                  <button className="btn" onClick={() => setSheet(null)}>Cancel</button>
+                  {canStart ? (
+                    <button className="btn pri" disabled={busy} onClick={() => start(sheet.text)}>{busy ? 'Starting…' : 'Start lesson'}</button>
+                  ) : (
+                    <button className="btn pri" onClick={() => router.push('/credits?wall=1')}>Top up</button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </>
       )}

@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Menu } from '@/components/Menu';
+import { useApp } from '@/lib/client/app';
+import { byStudy } from '@/lib/study';
 
 interface Item { id: string; slug?: string | null; title: string; subject?: string | null; step_count?: number | null; duration_s?: number | null }
 
@@ -10,6 +12,11 @@ const mins = (s?: number | null) => (s ? `${Math.max(1, Math.round(s / 60))} min
 export default function Library() {
   const [q, setQ] = useState('');
   const [items, setItems] = useState<Item[] | null>(null);
+  const { me } = useApp();
+  // What they study (from onboarding) puts matching lessons first when browsing; search keeps its own order.
+  const [study, setStudy] = useState<string | null>(null);
+  useEffect(() => { try { setStudy(me?.study ?? localStorage.getItem('chalk_study')); } catch { setStudy(me?.study ?? null); } }, [me]);
+  const shown = items && !q.trim() ? byStudy(items, study) : items;
   useEffect(() => {
     const ctl = new AbortController();
     const t = setTimeout(() => {
@@ -23,10 +30,10 @@ export default function Library() {
       <Menu />
       <div className="bar"><b>Library</b></div>
       <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" aria-label="Search lessons" />
-      {items && items.length === 0 && <p className="empty">Nothing yet. Ask for it on the home screen.</p>}
-      {items && items.length > 0 && (
+      {shown && shown.length === 0 && <p className="empty">Nothing yet. Ask for it on the home screen.</p>}
+      {shown && shown.length > 0 && (
         <ul className="lib">
-          {items.map((l) => (
+          {shown.map((l) => (
             <li key={l.id}>
               <Link href={`/l/${l.slug || l.id}`}>
                 <span className="t"><b>{l.title}</b><span>{[l.subject, l.step_count ? `${l.step_count} steps` : '', mins(l.duration_s)].filter(Boolean).join(' · ')}</span></span>

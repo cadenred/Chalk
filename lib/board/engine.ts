@@ -2,6 +2,7 @@
  * Every drawn group carries data-id and data-ref so taps and circles can be
  * mapped back to what was said about them. */
 import { creditLine, imageSource } from '../credit';
+import { allowedImage } from '../imagehosts';
 import katex from 'katex';
 import type { BoardEl, Cmd, ImageEl, TextEl } from '../types';
 import { BOARD_H, BOARD_W } from '../types';
@@ -512,7 +513,8 @@ export class BoardEngine {
   }
   private mkImage(e: ImageEl, g: SVGGElement, instant: boolean) {
     el('rect', { x: e.x, y: e.y, width: e.w, height: e.h, class: 'hitr' }, g);
-    const im = el('image', { x: e.x, y: e.y, width: e.w, height: e.h, preserveAspectRatio: 'xMidYMid meet', href: e.url }, g);
+    // only draw images from the allowed hosts (see lib/imagehosts.ts)
+    const im = el('image', { x: e.x, y: e.y, width: e.w, height: e.h, preserveAspectRatio: 'xMidYMid meet', href: allowedImage(e.url) ? e.url : '' }, g);
     im.setAttribute('crossorigin', 'anonymous');
     for (const r of e.regions) {
       const rr = el('rect', { x: r.x, y: r.y, width: r.w, height: r.h, class: 'hitr region', 'data-region': r.id }, g);

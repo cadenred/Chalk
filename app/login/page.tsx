@@ -3,6 +3,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { loginEmail, toE164 } from '@/lib/phone';
+import { GoogleG } from '@/components/GoogleG';
 
 /** Continue with Google. Owner numbers (and older phone accounts) can still use phone + password. */
 function Login() {
@@ -10,7 +11,9 @@ function Login() {
   const router = useRouter();
   const sp = useSearchParams();
   const next = sp.get('next') || '/';
-  const [usePhone, setUsePhone] = useState(false);
+  // Phone + password is for the owner only, behind a private link: /login?owner=1
+  const ownerLink = sp.get('owner') === '1';
+  const usePhone = ownerLink;
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [err, setErr] = useState(sp.get('err') || '');
@@ -66,8 +69,8 @@ function Login() {
       <div className="mark">chalk</div>
       {!usePhone ? (
         <>
-          <button className="btn pri" style={{ width: '100%', height: 52 }} onClick={google} disabled={busy}>{busy ? 'One moment…' : 'Continue with Google'}</button>
-          <button className="linkish" onClick={() => { setUsePhone(true); setErr(''); }}>Use phone number</button>
+          <button className="btn pri gbtn" style={{ width: '100%', height: 52 }} onClick={google} disabled={busy}>{busy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
+          <p className="login-note">Chalk keeps your Google name, email and photo, and the lessons you make.</p>
         </>
       ) : (
         <>
@@ -76,7 +79,6 @@ function Login() {
             <input className="inp" style={{ marginTop: 10 }} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Password" aria-label="Password" />
             <button className="btn pri" style={{ width: '100%', marginTop: 12, height: 50 }} disabled={busy}>{busy ? 'One moment…' : 'Continue'}</button>
           </form>
-          <button className="linkish" onClick={() => { setUsePhone(false); setErr(''); }}>Continue with Google instead</button>
         </>
       )}
       <p className="err" aria-live="polite">{err}</p>

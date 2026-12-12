@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { createHash } from 'crypto';
 import { env, mode } from './env';
 import { setUsageUser } from './usage-scope';
+import { normEmail } from '../email';
 
 let _admin: SupabaseClient | null = null;
 /** Secret-key client. Server only. Bypasses RLS, so only use it after checking who's asking. */
@@ -28,7 +29,7 @@ export async function userClient() {
   });
 }
 
-export interface SessionUser { id: string; phone: string | null; email: string | null; owner: boolean }
+export interface SessionUser { id: string; phone: string | null; email: string | null; owner: boolean; meta?: { name?: string; avatar?: string } }
 
 /** True if this E.164 number is in OWNER_PHONES. */
 export function isOwnerPhone(phone: string | null | undefined) {
@@ -49,7 +50,13 @@ export async function currentUser(): Promise<SessionUser | null> {
     // Only trust an email that came from Google (providers is set by Supabase, not the user).
     const providers = (data.user.app_metadata?.providers as string[] | undefined) ?? [data.user.app_metadata?.provider as string];
     const email = providers.includes('google') && data.user.email ? data.user.email.toLowerCase() : null;
-    return { id: data.user.id, phone, email, owner: isOwnerPhone(phone) || (!!email && env.ownerEmails.includes(email)) };
+    const owner = isOwnerPhone(phone) || (!!email && env.ownerEmails.includes(normEmail(email)));
+    // Phone + password accounts are owner-only now: older phone accounts count as signed out.
+    if (!owner && (data.user.email || '').endsWith('@phone.chalk.app')) return null;
+    const um = (data.user.user_metadata || {}) as Record<string, unknown>;
+    const nm = String(um.full_name || um.name || '').slice(0, 120) || undefined;
+    const av = String(um.avatar_url || um.picture || '').slice(0, 500) || undefined;
+    return { id: data.user.id, phone, email, owner, meta: { name: nm, avatar: av } };
   } catch {
     return null;
   }

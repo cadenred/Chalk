@@ -203,10 +203,12 @@ export interface ClientConfig {
   payments: boolean;
   supabaseUrl?: string;
   supabaseKey?: string;
-  packs: { credits: number; ghs: number; badge?: string }[];
+  plans: { id: string; kind: 'pass' | 'pack'; name: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }[];
   /** WhatsApp help is set up (the number itself stays on the server). */
   help?: boolean;
   paystackPublicKey?: string;
+  /** Free lessons a new account starts with. */
+  signupFree?: number;
 }
 
 export interface Profile {

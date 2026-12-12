@@ -3,6 +3,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
 import { useApp } from '@/lib/client/app';
+import { Plans } from '@/components/Plans';
+import { daysLeft } from '@/lib/plans';
 
 const NETS = [{ id: 'mtn', label: 'MTN MoMo' }, { id: 'telecel', label: 'Telecel' }, { id: 'at', label: 'AT Money' }];
 
@@ -10,7 +12,7 @@ function Credits() {
   const { config, me, refreshMe } = useApp();
   const router = useRouter();
   const wall = useSearchParams().get('wall') === '1';
-  const [pack, setPack] = useState(1);
+  const [planId, setPlanId] = useState<string | null>(null);
   const [net, setNet] = useState(NETS[0]);
   const [phone, setPhone] = useState('');
   const [status, setStatus] = useState<{ text: string; dots?: boolean } | null>(null);
@@ -20,12 +22,16 @@ function Credits() {
   const poll = useRef<number>(0);
   useEffect(() => () => clearInterval(poll.current), []);
   useEffect(() => { if (me?.phone && !phone) setPhone(me.phone.replace(/^\+?233/, '0')); }, [me, phone]);
-  useEffect(() => { if (config?.packs?.length && pack >= config.packs.length) setPack(config.packs.length - 1); }, [config, pack]);
-
-  const packs = config?.packs || [];
-  const p = packs[pack];
+  const plans = config?.plans || [];
+  useEffect(() => { if (!planId && plans.length) setPlanId((plans.find((x) => x.recommended) || plans[0]).id); }, [plans, planId]);
+  const p = plans.find((x) => x.id === planId);
   const free = me?.freeLessons ?? 0, credits = me?.credits ?? 0;
-  const bal = me?.local ? 'Unlimited (local mode)' : me?.unlimited ? 'Unlimited' : (free ? `${free} free lesson${free > 1 ? 's' : ''}` : 'No free lessons') + (credits ? ` · ${credits} credits` : '');
+  const lessons = (free ? `${free} free lesson${free > 1 ? 's' : ''}` : '') + (free && credits ? ' · ' : '') + (credits ? `${credits} lesson${credits > 1 ? 's' : ''}` : '');
+  const nFree = config?.signupFree ?? 2;
+  const note = `Library lessons are always free to watch.${nFree > 0 ? ` New accounts get their first ${nFree === 1 ? 'lesson' : `${nFree} lessons`} free.` : ''} You pay once. Nothing renews by itself.`;
+  const bal = me?.local ? 'Unlimited (local mode)' : me?.unlimited ? 'Unlimited'
+    : me?.pass ? `${me.pass.name} · ${daysLeft(me.pass.until)} day${daysLeft(me.pass.until) > 1 ? 's' : ''} left`
+    : lessons || 'No lessons left';
 
   function watch(reference: string) {
     const t0 = Date.now();
@@ -37,7 +43,9 @@ function Credits() {
         clearInterval(poll.current);
         setBusy(false);
         await refreshMe();
-        setStatus({ text: `Paid. ${r.credits} lessons added. You have ${r.balance} credits.` });
+        setStatus({ text: r.passName && r.passUntil
+          ? `Paid. Your ${r.passName} runs until ${new Date(r.passUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.`
+          : `Paid. ${r.credits} lessons added.` });
       } else if (r.status === 'failed' || Date.now() - t0 > 240_000) {
         clearInterval(poll.current);
         setBusy(false);
@@ -47,13 +55,14 @@ function Credits() {
   }
 
   async function pay() {
+    if (!p) return;
     if (!config?.payments) { setStatus({ text: "Payments aren't set up yet." }); return; }
     if (!me?.signedIn) { router.push('/login?next=/credits'); return; }
     if (phone.replace(/\D/g, '').length < 9) { setStatus({ text: 'Enter the MoMo number that will approve the payment.' }); return; }
     setBusy(true);
     setOtpRef(null);
     setStatus({ text: `Sending a payment prompt to ${phone}`, dots: true });
-    const r = await fetch('/api/pay/charge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pack, provider: net.id, phone }) });
+    const r = await fetch('/api/pay/charge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: planId, provider: net.id, phone }) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setBusy(false); setStatus({ text: j.error || 'The payment could not start.' }); return; }
     if (j.status === 'send_otp') {
@@ -61,7 +70,7 @@ function Credits() {
       setStatus({ text: j.display || 'Enter the code sent to your phone.' });
       return;
     }
-    setStatus({ text: j.display || `Check your phone. Enter your ${net.label} PIN to approve GH₵ ${p.ghs}.`, dots: true });
+    setStatus({ text: j.display || `Check your phone. Enter your ${net.label} PIN to approve GH₵ ${p?.ghs ?? ""}.`, dots: true });
     watch(j.reference);
   }
 
@@ -72,25 +81,29 @@ function Credits() {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setStatus({ text: j.error || 'That code was not accepted.' }); return; }
     setOtpRef(null);
-    setStatus({ text: j.display || `Check your phone. Enter your ${net.label} PIN to approve GH₵ ${p.ghs}.`, dots: true });
+    setStatus({ text: j.display || `Check your phone. Enter your ${net.label} PIN to approve GH₵ ${p?.ghs ?? ""}.`, dots: true });
     watch(otpRef);
   }
 
   return (
-    <main className="screen page" aria-label="Credits">
+    <main className="screen page" aria-label="Plans">
       <Menu />
-      <div className="bar"><b>Credits</b></div>
+      <div className="bar"><b>Plans</b></div>
       {wall && <p className="wall">You&rsquo;ve used your free lessons. Library lessons stay free to watch.</p>}
       <div className="sp">
-        <h4>Your balance</h4>
+        <h4>{me?.pass ? 'Your pass' : 'Your balance'}</h4>
         <div className="bal">{me ? bal : '…'}</div>
-        {!me?.unlimited && !me?.local && <>
-        <h4>Pick a pack</h4>
-        {packs.map((k, i) => (
-          <button key={i} className={'pack' + (i === pack ? ' sel' : '')} onClick={() => setPack(i)} aria-pressed={i === pack}>
-            <span className="r" /><span className="t">{k.credits} lessons{k.badge && <span className="badge">{k.badge}</span>}</span><span className="p">GH₵ {k.ghs}</span>
-          </button>
-        ))}
+      </div>
+      {(me?.unlimited || me?.local) && <>
+      <h2 className="sec">Plans</h2>
+      <Plans plans={plans} />
+      <p className="plannote">{note}</p>
+      </>}
+      {!me?.unlimited && !me?.local && <>
+      <h2 className="sec">{me?.pass ? 'Add more time' : 'Pick a plan'}</h2>
+      <Plans plans={plans} selected={planId ?? undefined} onSelect={setPlanId} />
+      <p className="plannote">{note}</p>
+      <div className="sp paysp">
         <div className="seg" role="radiogroup" aria-label="Network">
           {NETS.map((n) => <button key={n.id} role="radio" aria-checked={n.id === net.id} className={n.id === net.id ? 'sel' : ''} onClick={() => setNet(n)}>{n.label}</button>)}
         </div>
@@ -104,8 +117,8 @@ function Credits() {
           <button className="btn blk paybtn" onClick={pay} disabled={busy || !p}>{p ? `Pay GH₵ ${p.ghs}` : 'Pay'}</button>
         )}
         <div className="payst" aria-live="polite">{status?.text}{status?.dots && <> <span className="dots"><i /><i /><i /></span></>}</div>
-        </>}
       </div>
+      </>}
     </main>
   );
 }

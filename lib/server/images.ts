@@ -4,6 +4,7 @@ import 'server-only';
  * then finds the parts the lesson wants to point at. */
 import type { ImageEl, ImageRegion, ImageSource } from '../types';
 import { cleanArtist, creditLine } from '../credit';
+import { allowedImage, safeLink } from '../imagehosts';
 import { aiOn, env } from './env';
 import { parseJsonLine, quickText } from './ai';
 
@@ -62,11 +63,13 @@ async function openverse(q: string): Promise<FoundImage[]> {
 }
 
 export async function findImages(q: string): Promise<FoundImage[]> {
+  // Only images from allowed hosts, and only http(s) source links (see lib/imagehosts.ts).
+  const safe = (list: FoundImage[]) => list.filter((i) => allowedImage(i.url)).map((i) => ({ ...i, sourceUrl: safeLink(i.sourceUrl) || '', source: { ...i.source, url: safeLink(i.source.url) } }));
   try {
-    const w = await wikimedia(q);
+    const w = safe(await wikimedia(q));
     if (w.length) return w;
   } catch (e) { console.error('[chalk] wikimedia', e); }
-  try { return await openverse(q); } catch (e) { console.error('[chalk] openverse', e); return []; }
+  try { return safe(await openverse(q)); } catch (e) { console.error('[chalk] openverse', e); return []; }
 }
 
 interface PartReq { id: string; label: string }

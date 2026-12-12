@@ -1,12 +1,15 @@
-import { aiOn, mode } from '@/lib/server/env';
+import { aiOn, fairUseDay, mode } from '@/lib/server/env';
 import { embed } from '@/lib/server/embed';
-import { fail, json, readJson, str } from '@/lib/server/http';
+import { fail, json, str } from '@/lib/server/http';
+import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
+import { LessonBody, parseBody } from '@/lib/server/schemas';
 import { store } from '@/lib/server/store';
 import { admin, currentUser } from '@/lib/server/supabase';
-import { DEMO, DEMO_ID } from '@/lib/demo';
+import { ABOUT, ABOUT_ID, DEMO, DEMO_ID, isAboutApp } from '@/lib/demo';
 
 export const dynamic = 'force-dynamic';
 
+const aboutItem = { id: ABOUT_ID, slug: ABOUT_ID, title: ABOUT.outline.title, subject: ABOUT.outline.subject, query: ABOUT.query, step_count: ABOUT.steps.length, duration_s: 120, plays: 0 };
 const demoItem = { id: DEMO_ID, slug: DEMO_ID, title: DEMO.outline.title, subject: DEMO.outline.subject, query: "Teach me Thevenin's theorem", step_count: DEMO.steps.length, duration_s: 300, plays: 0 };
 
 /** Library list, or search with ?q= */
@@ -15,11 +18,13 @@ export async function GET(req: Request) {
   try {
     if (!q) {
       const items = await store.library(60);
-      return json({ items: [demoItem, ...items] });
+      return json({ items: [demoItem, aboutItem, ...items] });
     }
+    const limited = await rateLimit(req, 'search', LIMITS.search);
+    if (limited) return limited;
     const emb = await embed(q, 'RETRIEVAL_QUERY');
     const items = await store.search(q, emb, 20);
-    const demoHit = /th[eé]venin/i.test(q) ? [{ ...demoItem, score: 2 }] : [];
+    const demoHit = /th[eé]venin/i.test(q) ? [{ ...demoItem, score: 2 }] : isAboutApp(q) ? [{ ...aboutItem, score: 2 }] : [];
     return json({ items: [...demoHit, ...items] });
   } catch (e) {
     console.error('[chalk] library', e);
@@ -29,19 +34,25 @@ export async function GET(req: Request) {
 
 /** Start a new lesson: charge one lesson, create the row. Generation starts when the player opens step 0. */
 export async function POST(req: Request) {
-  const body = await readJson(req);
-  const query = str(body?.query, 300);
+  const body = await parseBody(req, LessonBody, 'Ask a question first.');
+  if (body instanceof Response) return body;
+  const query = body.query;
   if (query.length < 3) return fail(400, 'Ask a question first.');
   if (!aiOn) return fail(503, 'New lessons need an AI key (ANTHROPIC_API_KEY or GEMINI_API_KEY), or CHALK_FAKE_AI=1 to test. The library and demo still work.', 'no_ai');
   if (mode !== 'full') {
+    const limited = await rateLimit(req, 'lesson', LIMITS.lesson);
+    if (limited) return limited;
     const id = await store.createLesson(query, null);
     return json({ id });
   }
   const user = await currentUser();
   if (!user) return fail(401, 'Sign in to start a new lesson.');
+  const limited = await rateLimit(req, 'lesson', LIMITS.lesson, user.id);
+  if (limited) return limited;
   if (user.owner) return json({ id: await store.createLesson(query, user.id, null) });
-  const { data: charge, error } = await admin().rpc('spend_lesson', { p_user: user.id });
+  const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay });
   if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }
+  if (charge === 'cap') return fail(429, "You've learned a lot today. More tomorrow.", 'daily');
   if (!charge) return fail(402, "You're out of lessons. Top up to start this one.");
   try {
     const id = await store.createLesson(query, user.id, charge as string);

@@ -1,4 +1,4 @@
-import { DEMO, DEMO_ID } from '@/lib/demo';
+import { staticLesson } from '@/lib/demo';
 import { usageScope } from '@/lib/server/usage';
 import { mode } from '@/lib/server/env';
 import { GenError, runStep } from '@/lib/server/generate';
@@ -28,11 +28,12 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
   const idx = parseInt(n, 10);
   if (!Number.isInteger(idx) || idx < 0 || idx > 20) return fail(400, 'Bad step.');
 
-  if (id === DEMO_ID) {
-    const st = DEMO.steps[idx];
+  const sl = staticLesson(id);
+  if (sl) {
+    const st = sl.steps[idx];
     if (!st) return fail(404, 'No such step.');
     return ndjson(async (emit) => {
-      if (idx === 0) emit({ type: 'outline', ...DEMO.outline });
+      if (idx === 0) emit({ type: 'outline', ...sl.outline });
       stepLines(st).forEach(emit);
     }, undefined, LIBRARY_CACHE);
   }
@@ -99,7 +100,9 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
       }
       if (e instanceof GenError) { emit({ type: 'error', message: e.message, code: e.code }); return; }
       console.error(`[chalk] step ${idx + 1} of ${lesson.id} failed`, e);
-      emit({ type: 'error', message: (e instanceof Error ? e.message : String(e)).slice(0, 240), code: 'gen' });
+      // The real reason helps you debug, but only owners see it; everyone else gets a plain message.
+      const detail = mode !== 'full' || user?.owner;
+      emit({ type: 'error', message: detail ? (e instanceof Error ? e.message : String(e)).slice(0, 240) : 'Something went wrong writing this step. Try again.', code: 'gen' });
     }
   }, req);
 }

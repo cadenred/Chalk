@@ -5,14 +5,23 @@ import { admin, clientIds, currentUser } from '@/lib/server/supabase';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
-  if (mode !== 'full') return json({ signedIn: false, local: true, freeLessons: null, credits: null });
+  if (mode !== 'full') return json({ signedIn: false, local: true, freeLessons: null, credits: null, adminOff: 'local' });
   const u = await currentUser();
   if (!u) return json({ signedIn: false, freeLessons: env.signupFree, credits: 0 });
-  let { data } = await admin().from('profiles').select('phone,email,free_lessons,credits,free_claimed').eq('id', u.id).maybeSingle();
+  // study/onboarded_at come from migration 0005; if it hasn't been run yet, read without them.
+  const COLS = 'phone,email,free_lessons,credits,free_claimed,pass_until,pass_name';
+  type Prof = { phone: string | null; email: string | null; free_lessons: number | null; credits: number | null; free_claimed: boolean | null; pass_until: string | null; pass_name: string | null; study?: string | null; onboarded_at?: string | null };
+  const read = async (): Promise<Prof | null> => {
+    const r = await admin().from('profiles').select(COLS + ',study,onboarded_at').eq('id', u.id).maybeSingle();
+    if (!r.error) return r.data as unknown as Prof | null;
+    const r2 = await admin().from('profiles').select(COLS).eq('id', u.id).maybeSingle();
+    return r2.data ? { ...(r2.data as unknown as Prof), onboarded_at: 'n/a' } : null;
+  };
+  let data = await read();
   if (!data) {
     // the sign-up trigger normally makes this row; make it if it's missing
     await admin().from('profiles').upsert({ id: u.id, phone: u.phone, email: u.email }, { onConflict: 'id' });
-    ({ data } = await admin().from('profiles').select('phone,email,free_lessons,credits,free_claimed').eq('id', u.id).maybeSingle());
+    data = await read();
   }
   // First visit after sign-up: give the free lessons, at most once per device and a few per network a day.
   let welcome: number | undefined;
@@ -22,8 +31,17 @@ export async function GET(req: Request) {
     if (error) console.error('[chalk] claim', error);
     else if (typeof n === 'number' && n >= 0) { welcome = n; data.free_lessons = (data.free_lessons ?? 0) + n; }
   }
+  // Keep the owner's user list fresh: name and photo from Google, and when they were last here.
+  const meta = u.meta || {};
+  admin().from('profiles').update({ last_seen: new Date().toISOString(), ...(meta.name ? { name: meta.name } : {}), ...(meta.avatar ? { avatar_url: meta.avatar } : {}), ...(u.email ? { email: u.email } : {}) }).eq('id', u.id).then(() => undefined, () => undefined);
+  const pass = data?.pass_until && new Date(data.pass_until).getTime() > Date.now() ? { name: data.pass_name || 'Pass', until: data.pass_until } : null;
   return json({
-    signedIn: true, phone: data?.phone ?? u.phone, email: u.email ?? data?.email ?? null,
+    signedIn: true, pass, phone: data?.phone ?? u.phone, email: u.email ?? data?.email ?? null,
     freeLessons: data?.free_lessons ?? 0, credits: data?.credits ?? 0, unlimited: u.owner, welcome,
+    name: meta.name ?? null, avatar: meta.avatar ?? null,
+    // Onboarding shows once, after the first sign-in.
+    onboard: !!data && !data.onboarded_at, study: data?.study ?? null,
+    // Setup hint for the Account screen: nobody is an owner because no owner is configured at all.
+    adminOff: !u.owner && !env.ownerEmails.length && !env.ownerPhones.length ? 'no_owners' : null,
   });
 }

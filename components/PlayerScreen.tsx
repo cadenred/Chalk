@@ -7,7 +7,7 @@ import { BoardEngine } from '@/lib/board/engine';
 import { Player, type PlayerView } from '@/lib/player/player';
 import { DemoSource, NetSource } from '@/lib/player/sources';
 import { unlockAudio } from '@/lib/player/voice';
-import { DEMO_ID } from '@/lib/demo';
+import { staticLesson } from '@/lib/demo';
 import type { ImageSource, LessonMeta } from '@/lib/types';
 import { imageSource } from '@/lib/credit';
 import { HelpButton } from './Help';
@@ -86,7 +86,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
     const engine = new BoardEngine(svgRef.current);
     engineRef.current = engine;
     const isLive = live && meta.status === 'generating';
-    const source = meta.demo || id === DEMO_ID ? new DemoSource() : new NetSource(meta.id, isLive, meta.outline);
+    const source = meta.demo || staticLesson(id) ? new DemoSource(staticLesson(id) ? id : 'demo') : new NetSource(meta.id, isLive, meta.outline);
     const p = new Player({
       lessonId: meta.id,
       title: meta.title,

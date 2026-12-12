@@ -2,6 +2,7 @@ import 'server-only';
 /* Paystack mobile money (Ghana): charge, OTP, verify, webhook signature. */
 import { createHmac, timingSafeEqual } from 'crypto';
 import { env } from './env';
+import { admin } from './supabase';
 
 const API = 'https://api.paystack.co';
 export const PROVIDERS: Record<string, string> = { mtn: 'mtn', telecel: 'vod', vod: 'vod', at: 'atl', atl: 'atl' };
@@ -38,4 +39,19 @@ export function ghPhone(s: string) {
   if (d.startsWith('233')) d = '0' + d.slice(3);
   if (d.length === 9) d = '0' + d;
   return /^0\d{9}$/.test(d) ? d : null;
+}
+
+/**
+ * Grant a payment only after asking Paystack directly (never trusting what the browser or a
+ * forwarded payload says). The database then checks the reference, currency, status and that
+ * the amount paid covers the price, and grants it at most once.
+ */
+export async function settle(reference: string): Promise<{ paid: boolean; status: string; data: Record<string, unknown> }> {
+  const v = await verify(reference);
+  const status = String(v.data.status || '');
+  if (!v.ok || status !== 'success') return { paid: false, status, data: v.data };
+  const { error } = await admin().rpc('credit_payment', { p_ref: reference, p_raw: v.data });
+  if (error) console.error('[chalk] credit_payment', error.message);
+  const { data: row } = await admin().from('payments').select('status').eq('reference', reference).maybeSingle();
+  return { paid: row?.status === 'paid', status, data: v.data };
 }
