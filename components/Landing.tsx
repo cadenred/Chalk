@@ -42,23 +42,17 @@ function Demo() {
 
 /** What signed-out visitors see at "/". */
 export function Landing() {
-  const { config, me, supabase } = useApp();
+  const { config, me } = useApp();
   const [busy, setBusy] = useState(false);
   const [faq, setFaq] = useState<number | null>(null);
   const free = me?.freeLessons ?? 2;
   const plans = config?.plans || [];
 
-  async function tryIt() {
-    // Local mode has no accounts: go straight to asking.
-    if (config && config.mode !== 'full') { localStorage.setItem('chalk_local_in', '1'); location.href = '/?new=1'; return; }
-    const sb = supabase();
-    if (!sb) { location.href = '/login'; return; }
+  // Straight to the search bar. Sign-in comes when they ask their first question.
+  function tryIt() {
     setBusy(true);
-    const { error } = await sb.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${location.origin}/auth/callback?next=/`, queryParams: { prompt: 'select_account' } },
-    });
-    if (error) { setBusy(false); location.href = '/login?err=' + encodeURIComponent(error.message); }
+    try { localStorage.setItem('chalk_local_in', '1'); } catch { /* private mode */ }
+    location.href = '/?new=1';
   }
   const cta = (label = 'Try it free') => (
     <button className="btn pri ld-cta" onClick={tryIt} disabled={busy}>{busy ? 'One moment…' : label}</button>
@@ -68,6 +62,7 @@ export function Landing() {
     <main className="landing">
       <header className="ld-top">
         <span className="mark">chalk</span>
+        <a className="ld-signin" href="/login">Sign in</a>
       </header>
 
       <div className="ld-heroWrap">

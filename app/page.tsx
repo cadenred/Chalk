@@ -8,13 +8,14 @@ import { useApp } from '@/lib/client/app';
 import { startListening, type Listening } from '@/lib/client/mic';
 import { unlockAudio } from '@/lib/player/voice';
 import { isAboutApp } from '@/lib/about';
+import { GoogleG } from '@/components/GoogleG';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
 
 interface Hit { id: string; title: string; score?: number }
 
 function Home() {
-  const { config, me, refreshMe, toast } = useApp();
+  const { config, me, refreshMe, toast, supabase } = useApp();
   const router = useRouter();
   const sp = useSearchParams();
   const [q, setQ] = useState(sp.get('q') || '');
@@ -22,6 +23,8 @@ function Home() {
   const [listening, setListening] = useState(false);
   const [sheet, setSheet] = useState<{ text: string; clarify?: Clarify } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [signIn, setSignIn] = useState<string | null>(null); // the question waiting for sign-in
+  const [gBusy, setGBusy] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const lis = useRef<Listening | null>(null);
 
@@ -56,7 +59,7 @@ function Home() {
     if (config && !config.ai) { toast('New lessons need the AI key. The library and demo still work.'); return; }
     if (config?.mode === 'full') {
       const m = me ?? (await refreshMe());
-      if (!m?.signedIn) { router.push('/login?next=' + encodeURIComponent('/?q=' + text)); return; }
+      if (!m?.signedIn) { setSignIn(text); return; } // sign in right here, then carry on with this question
       // Show the confirm sheet now; the meaning check runs while it's open.
       setSheet({ text });
       intent(text).then((c) => { if (c) setSheet((s) => (s && s.text === text ? { text, clarify: c } : s)); });
@@ -68,6 +71,37 @@ function Home() {
     if (c) { setSheet({ text, clarify: c }); return; }
     start(text);
   }
+
+  // Google sign-in for the question they just typed. The question survives the trip to Google
+  // in the return address and in sessionStorage; new accounts see onboarding with it filled in.
+  async function google(text: string) {
+    const sb = supabase();
+    if (!sb) { router.push('/login?next=' + encodeURIComponent(text ? '/?q=' + text : '/')); return; }
+    setGBusy(true);
+    try { if (text) sessionStorage.setItem('chalk_pending_q', text); } catch { /* ignore */ }
+    // "Log in" (no question) comes back to Home; new accounts still go through onboarding first.
+    const next = text ? '/?go=1&q=' + encodeURIComponent(text) : '/';
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}`, queryParams: { prompt: 'select_account' } },
+    });
+    if (error) { setGBusy(false); toast(error.message); }
+  }
+
+  // Back from sign-in as a returning account: carry straight on with the question they asked.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !me?.signedIn || me.onboard || !config) return;
+    const go = sp.get('go') === '1';
+    let text = sp.get('q') || '';
+    if (!text) { try { text = sessionStorage.getItem('chalk_pending_q') || ''; } catch { /* ignore */ } }
+    if (!text || (!go && !sp.get('q'))) return;
+    resumed.current = true;
+    try { sessionStorage.removeItem('chalk_pending_q'); } catch { /* ignore */ }
+    setQ(text);
+    if (go) { router.replace('/?q=' + encodeURIComponent(text)); ask(text); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, config, sp]);
 
   async function intent(text: string): Promise<Clarify | null> {
     try {
@@ -122,7 +156,8 @@ function Home() {
   if (sp.get('landing') === '1') return <Landing />;
   if (!wantsAsk) {
     if (!config || !me) return <main className="screen home" aria-busy="true" />;
-    const localIn = me.local && typeof window !== 'undefined' && localStorage.getItem('chalk_local_in') === '1';
+    // "Try it free" on the landing page lets anyone use the search bar; sign-in comes with the first question.
+    const localIn = typeof window !== 'undefined' && localStorage.getItem('chalk_local_in') === '1';
     if (!me.signedIn && !localIn) return <Landing />;
   }
 
@@ -134,6 +169,9 @@ function Home() {
   return (
     <main className="screen home">
       <Menu />
+      {config?.mode === 'full' && me && !me.signedIn && (
+        <button className="loginpill" onClick={() => google('')} disabled={gBusy}>{gBusy && !signIn ? 'One moment…' : 'Log in'}</button>
+      )}
       <div className="center">
         <div className="mark">chalk</div>
         <form className="ask" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
@@ -150,6 +188,19 @@ function Home() {
           Already in the library. Watch it now
         </button>
       </div>
+
+      {signIn && (
+        <>
+          <div className="scrim" onClick={() => !gBusy && setSignIn(null)} />
+          <div className="sheet" role="dialog" aria-label="Sign in">
+            <div className="grab" />
+            <h3 className="hand">Sign in to start this lesson</h3>
+            <p className="muted">&ldquo;{signIn}&rdquo;</p>
+            <p className="muted">It&rsquo;s free with your Google account, and your first lessons are on us. We only use your name and email.</p>
+            <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 14 }} onClick={() => google(signIn)} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
+          </div>
+        </>
+      )}
 
       {sheet && (
         <>

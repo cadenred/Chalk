@@ -2,6 +2,7 @@ import { fail, json } from '@/lib/server/http';
 import { type Row, usd } from '@/lib/server/costs';
 import { requireOwner } from '@/lib/server/owner';
 import { admin } from '@/lib/server/supabase';
+import { setOnboarded } from '@/lib/server/onboarding';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +21,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     db.from('usage_log').select('lesson_id,kind,provider,model,input_tokens,output_tokens,cached_tokens,thinking_tokens,tts_chars').eq('user_id', id).limit(20000),
   ]);
   if (!user) return fail(404, 'User not found.');
+  const { data: au } = await db.auth.admin.getUserById(id);
+  const onboarded = au?.user?.app_metadata?.onboarded;
   const cost = new Map<string, number>();
   let total = 0;
   for (const r of (usage || []) as Row[]) {
@@ -33,5 +36,18 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     questions: questions ?? 0,
     payments: payments || [],
     totalUsd: total,
+    onboarded: onboarded === true ? true : onboarded === false ? false : null,
   });
+}
+
+/** Owner: show onboarding to this account again on its next visit to Home (for testing). */
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const o = await requireOwner();
+  if (o instanceof Response) return o;
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return fail(400, 'Bad user id.');
+  const b = (await req.json().catch(() => null)) as { action?: unknown } | null;
+  if (b?.action !== 'reset_onboarding') return fail(400, 'Unknown action.');
+  try { await setOnboarded(id, false); } catch (e) { return fail(500, `Could not reset: ${e instanceof Error ? e.message : String(e)}`); }
+  return json({ ok: true });
 }

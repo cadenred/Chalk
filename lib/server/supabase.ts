@@ -29,7 +29,7 @@ export async function userClient() {
   });
 }
 
-export interface SessionUser { id: string; phone: string | null; email: string | null; owner: boolean; meta?: { name?: string; avatar?: string } }
+export interface SessionUser { id: string; phone: string | null; email: string | null; owner: boolean; meta?: { name?: string; avatar?: string }; onboarded?: boolean; study?: string | null }
 
 /** True if this E.164 number is in OWNER_PHONES. */
 export function isOwnerPhone(phone: string | null | undefined) {
@@ -56,7 +56,8 @@ export async function currentUser(): Promise<SessionUser | null> {
     const um = (data.user.user_metadata || {}) as Record<string, unknown>;
     const nm = String(um.full_name || um.name || '').slice(0, 120) || undefined;
     const av = String(um.avatar_url || um.picture || '').slice(0, 500) || undefined;
-    return { id: data.user.id, phone, email, owner, meta: { name: nm, avatar: av } };
+    const am = (data.user.app_metadata || {}) as Record<string, unknown>;
+    return { id: data.user.id, phone, email, owner, meta: { name: nm, avatar: av }, onboarded: am.onboarded === true ? true : am.onboarded === false ? false : undefined, study: typeof am.study === 'string' ? am.study : null };
   } catch {
     return null;
   }

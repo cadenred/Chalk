@@ -6,10 +6,9 @@ import type { ClientConfig } from '../types';
 import { setServerTts, initSpeech } from '../player/voice';
 import { uuid } from './uuid';
 import { InstallSheet, offerInstall } from '@/components/Install';
-import { Onboarding } from '@/components/Onboarding';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 
-export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null }
+export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null; setupWarn?: string | null }
 export interface ResumeItem { id: string; title: string; step: number; at?: string }
 
 interface AppCtx {
@@ -93,53 +92,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (id) fetch('/api/progress', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, title: r?.title ?? '', step: r ? r.step : null }) }).catch(() => {});
   }, []);
 
-  // ---- First-run order: onboarding, then the welcome sheet, then the install offer. Never stacked. ----
+  // ---- First-run order: onboarding (its own page, /welcome), then the welcome sheet on Home, then install. ----
   const path = usePathname();
-  const [onb, setOnb] = useState(false);
+  const router = useRouter();
   const [lessonFromOnb, setLessonFromOnb] = useState(false);
-  const onbDecided = useRef<string | null>(null); // which account we last decided for
+  // Any account that hasn't finished or skipped onboarding goes to it, wherever it lands.
+  // (The sign-in callback already sends people there; this catches every other way in.)
   useEffect(() => {
-    if (!me || !config) return;
-    const who = me.local ? 'local' : me.signedIn ? (me.email || me.phone || 'user') : null;
-    if (onbDecided.current === (who ?? 'anon')) return;
-    const qs = new URLSearchParams(window.location.search);
-    const forced = qs.get('onboarding') === '1';
-    if (!forced && (path !== '/' || qs.get('q') || qs.get('landing'))) return; // only on Home, not mid-ask
-    // Not signed in yet (e.g. just signed out, or sign-in still finishing): decide later, per account.
-    if (!forced && !me.signedIn && !me.local) return;
-    let show = forced;
-    if (!show && me.signedIn && me.onboard) show = true;
-    if (!show && me.local) {
-      try { show = localStorage.getItem('chalk_local_in') === '1' && localStorage.getItem('chalk_onboarded') !== '1'; } catch { /* ignore */ }
+    if (!me || !config || path === '/welcome' || path.startsWith('/auth') || path === '/login') return;
+    if (new URLSearchParams(window.location.search).get('landing') === '1') return;
+    let go = !!(me.signedIn && me.onboard);
+    if (!go && me.local && path === '/') {
+      try { go = localStorage.getItem('chalk_local_in') === '1' && localStorage.getItem('chalk_onboarded') !== '1'; } catch { /* ignore */ }
     }
-    onbDecided.current = who ?? 'anon';
-    if (show) setOnb(true);
-  }, [me, config, path]);
-  const onbDone = useCallback((startedLesson: boolean) => {
-    setOnb(false);
-    setLessonFromOnb(startedLesson);
-    if (startedLesson) { try { localStorage.setItem('chalk_install_later', '1'); } catch { /* ignore */ } }
-    refreshMe();
-    // No welcome sheet coming (and no lesson starting)? Offer install now instead.
-    if (!startedLesson && me?.welcome == null) setTimeout(offerInstall, 400);
+    if (go) {
+      const q = new URLSearchParams(window.location.search).get('q');
+      router.replace('/welcome' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    }
+  }, [me, config, path, router]);
+  useEffect(() => {
+    const h = (e: Event) => {
+      const d = (e as CustomEvent<{ started: boolean; navigated?: boolean }>).detail;
+      const started = !!d?.started;
+      setLessonFromOnb(started);
+      if (started || d?.navigated) { try { localStorage.setItem('chalk_install_later', '1'); } catch { /* ignore */ } }
+      else if (me?.welcome == null) setTimeout(offerInstall, 600);
+      // mark it done locally right away so the redirect above doesn't bounce them back
+      setMe((cur) => (cur ? { ...cur, onboard: false } : cur));
+      refreshMe();
+    };
+    window.addEventListener('chalk:onboarded', h);
+    return () => window.removeEventListener('chalk:onboarded', h);
   }, [me, refreshMe]);
   // A lesson started from onboarding: the install offer waits until they're back on Home.
   useEffect(() => {
-    if (path !== '/' || onb) return;
+    if (path !== '/') return;
     try {
       if (localStorage.getItem('chalk_install_later') === '1') {
         localStorage.removeItem('chalk_install_later');
         setTimeout(offerInstall, 800);
       }
     } catch { /* ignore */ }
-  }, [path, onb]);
+  }, [path]);
 
   const value = useMemo(() => ({ config, me, refreshMe, toast, supabase, resume, saveResume }), [config, me, refreshMe, toast, supabase, resume, saveResume]);
   return (
     <Ctx.Provider value={value}>
       {children}
-      {onb && <Onboarding me={me} config={config} onDone={onbDone} />}
-      <Welcome me={me} hold={onb || path !== '/'} skip={lessonFromOnb} />
+      <Welcome me={me} hold={path !== '/' || !!me?.onboard} skip={lessonFromOnb} />
       <InstallSheet />
       <div className={'toast' + (toastOn ? ' on' : '')} role="status" aria-live="polite">{toastMsg}</div>
     </Ctx.Provider>

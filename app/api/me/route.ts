@@ -11,12 +11,14 @@ export async function GET(req: Request) {
   // study/onboarded_at come from migration 0005; if it hasn't been run yet, read without them.
   const COLS = 'phone,email,free_lessons,credits,free_claimed,pass_until,pass_name';
   type Prof = { phone: string | null; email: string | null; free_lessons: number | null; credits: number | null; free_claimed: boolean | null; pass_until: string | null; pass_name: string | null; study?: string | null; onboarded_at?: string | null };
+  let missing0005 = false;
   const read = async (): Promise<Prof | null> => {
     const r = await admin().from('profiles').select(COLS + ',study,onboarded_at').eq('id', u.id).maybeSingle();
     if (!r.error) return r.data as unknown as Prof | null;
     console.error('[chalk] profile read without onboarding columns (run migration 0005):', r.error.message);
     const r2 = await admin().from('profiles').select(COLS).eq('id', u.id).maybeSingle();
-    return r2.data ? { ...(r2.data as unknown as Prof), onboarded_at: 'n/a' } : null;
+    missing0005 = true;
+    return r2.data ? (r2.data as unknown as Prof) : null;
   };
   let data = await read();
   if (!data) {
@@ -41,7 +43,10 @@ export async function GET(req: Request) {
     freeLessons: data?.free_lessons ?? 0, credits: data?.credits ?? 0, unlimited: u.owner, welcome,
     name: meta.name ?? null, avatar: meta.avatar ?? null,
     // Onboarding shows once, after the first sign-in.
-    onboard: !!data && !data.onboarded_at, study: data?.study ?? null,
+    // On the login (app_metadata) first; an explicit reset (false) wins over an old profile date.
+    onboard: u.onboarded === true ? false : u.onboarded === false ? true : !data?.onboarded_at,
+    study: u.study ?? data?.study ?? null,
+    setupWarn: u.owner && missing0005 ? 'The database is missing migration 0005_onboarding.sql.' : null,
     // Setup hint for the Account screen: nobody is an owner because no owner is configured at all.
     adminOff: !u.owner && !env.ownerEmails.length && !env.ownerPhones.length ? 'no_owners' : null,
   });

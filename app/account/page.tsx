@@ -70,7 +70,7 @@ export default function Account() {
   }
 
   // Quiet setup hint, only when admin can't work on this server at all.
-  const hint = me?.adminOff === 'local'
+  const hint = me?.setupWarn ? me.setupWarn : me?.adminOff === 'local'
     ? 'Local mode: SUPABASE_SECRET_KEY isn’t set, so sign-in and Admin are off on this server.'
     : me?.adminOff === 'no_owners'
       ? 'Admin is off: OWNER_EMAILS isn’t set on this server.'

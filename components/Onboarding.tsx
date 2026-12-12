@@ -26,17 +26,17 @@ async function save(study: string | null, local: boolean) {
   await fetch('/api/onboarding', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ study }) }).catch(() => {});
 }
 
-export function Onboarding({ me, config, onDone }: { me: Me | null; config: ClientConfig | null; onDone: (startedLesson: boolean) => void }) {
+export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me | null; config: ClientConfig | null; onDone: (startedLesson: boolean, navigated: boolean) => void; initialQuery?: string }) {
   const router = useRouter();
-  // Preview a screen directly: /?onboarding=1&step=2
+  // Preview a screen directly: /welcome?preview=1&step=2
   const [step, setStep] = useState(() => {
     if (typeof window === 'undefined') return 0;
     const q = new URLSearchParams(window.location.search);
     const n = Number(q.get('step'));
-    return q.get('onboarding') === '1' && n >= 0 && n <= 2 ? Math.floor(n) : 0;
+    return q.get('preview') === '1' && n >= 0 && n <= 2 ? Math.floor(n) : 0;
   });
   const [study, setStudy] = useState<string | null>(me?.study ?? null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initialQuery);
   const [listening, setListening] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -56,7 +56,7 @@ export function Onboarding({ me, config, onDone }: { me: Me | null; config: Clie
 
   async function skip() {
     await save(study, local);
-    onDone(false);
+    onDone(false, false);
   }
 
   async function teach(q: string) {
@@ -70,10 +70,10 @@ export function Onboarding({ me, config, onDone }: { me: Me | null; config: Clie
     try {
       const r = await fetch('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q }) });
       const j = await r.json().catch(() => ({ error: `The server had a problem (error ${r.status}).` }));
-      if (r.status === 402) { onDone(false); router.push('/credits?wall=1'); return; }
-      if (r.status === 401) { onDone(false); router.push('/login?next=' + encodeURIComponent('/?q=' + q)); return; }
+      if (r.status === 402) { onDone(false, true); router.push('/credits?wall=1'); return; }
+      if (r.status === 401) { onDone(false, true); router.push('/login?next=' + encodeURIComponent('/?q=' + q)); return; }
       if (!r.ok) { setErr(j.error || 'Could not start that lesson.'); setBusy(false); return; }
-      onDone(true);
+      onDone(true, true);
       router.push(`/l/${j.id}?live=1`);
     } catch {
       setErr("Can't reach the server. Check your connection and try again.");

@@ -293,7 +293,8 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 
 /* ---------- landing (signed-out "/") ---------- */
 .landing { max-width: 560px; margin: 0 auto; padding: 0 22px calc(30px + env(safe-area-inset-bottom)); }
-.ld-top { height: 84px; display: flex; align-items: center; }
+.ld-top { height: 84px; display: flex; align-items: center; justify-content: space-between; }
+.ld-signin { height: 38px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--soft); text-decoration: none; }
 .ld-top .mark { font-size: 40px; margin: 0; }
 .ld-hero { padding: 6vh 0 34px; }
 .ld-kicker { color: var(--dim); font-size: 15px; margin: 0 0 14px; }
@@ -504,3 +505,7 @@ html[data-theme="light"] .onb-art.line { background: transparent; padding: 0; }
 .sheet .field { display: block; margin: 14px 0 4px; }
 .sheet .field input { background: var(--panel2); color: var(--ink); }
 .sheet .field input::placeholder { color: var(--faint); }
+
+/* Home: Log in for people who already have an account (signed out only), left of the ? button */
+.loginpill { position: fixed; top: 22px; right: 64px; z-index: 14; height: 40px; padding: 0 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; }
+.loginpill:disabled { opacity: .6; }

@@ -11,7 +11,7 @@ interface U {
 }
 interface L { id: string; title: string | null; query: string; status: string; plays?: number; step_count: number | null; created_at: string; by?: string | null; charge?: string | null; usd?: number }
 interface Pay { reference: string; amount_pesewas: number; credits: number; pass_days: number; pass_name: string | null; provider: string; status: string; created_at: string }
-interface Detail { user: U; lessons: L[]; questions: number; payments: Pay[]; totalUsd: number }
+interface Detail { user: U; lessons: L[]; questions: number; payments: Pay[]; totalUsd: number; onboarded?: boolean | null }
 
 const day = (s: string | null) => (s ? new Date(s).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const ago = (s: string | null) => {
@@ -55,7 +55,17 @@ function Users() {
     const k = (u: U) => (sort === 'lessons' ? u.lessons : new Date((sort === 'active' ? u.last_seen : u.created_at) || 0).getTime());
     return l.sort((a, b) => k(b) - k(a));
   }, [list, q, sort]);
+  const [resetMsg, setResetMsg] = useState('');
+  async function resetOnboarding(id: string) {
+    setResetMsg('Resetting…');
+    const r = await fetch(`/api/admin/users/${id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'reset_onboarding' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { setResetMsg(j.error || 'Could not reset.'); return; }
+    setResetMsg('Done. Onboarding shows on their next visit to Home.');
+    setOpen((o) => (o ? { ...o, onboarded: false } : o));
+  }
   async function show(id: string) {
+    setResetMsg('');
     const r = await fetch(`/api/admin/users/${id}`, { cache: 'no-store' });
     if (r.ok) setOpen(await r.json());
   }
@@ -94,7 +104,10 @@ function Users() {
               <li><span>New lessons</span><span>{open.lessons.length}</span></li>
               <li><span>Questions asked</span><span>{open.questions}</span></li>
               <li><span>AI cost so far</span><span>{money(open.totalUsd)}</span></li>
+              <li><span>Onboarding</span><span>{open.onboarded === false ? 'Shows next visit' : open.onboarded ? 'Done' : 'Not recorded'}</span></li>
             </ul>
+            <div className="row"><button className="btn" onClick={() => resetOnboarding(open.user.id)}>Show onboarding again</button></div>
+            {resetMsg && <p className="muted" aria-live="polite" style={{ margin: '10px 4px 0' }}>{resetMsg}</p>}
             <h2 className="sec">Lessons</h2>
             <ul className="rules">
               {open.lessons.length ? open.lessons.map((l) => (
