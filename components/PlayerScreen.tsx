@@ -34,11 +34,14 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   useEffect(() => {
     let off = false;
     fetch(`/api/lessons/${encodeURIComponent(id)}`).then(async (r) => {
-      const j = await r.json();
+      const text = await r.text();
       if (off) return;
-      if (!r.ok) setLoadErr(j.error || 'Lesson not found.');
-      else setMeta(j);
-    }).catch(() => !off && setLoadErr('No connection.'));
+      let j: { error?: string } & Record<string, unknown> = {};
+      try { j = JSON.parse(text); } catch { /* not JSON: a crash or a hosting error page */ }
+      if (!r.ok) setLoadErr(j.error || (r.status === 404 ? 'Lesson not found.' : `The server had a problem (error ${r.status}).`));
+      else if (!j.id) setLoadErr(`The server sent something unexpected (error ${r.status}).`);
+      else setMeta(j as unknown as LessonMeta);
+    }).catch(() => !off && setLoadErr("Can't reach the server. Check your connection and try again."));
     return () => { off = true; };
   }, [id]);
 

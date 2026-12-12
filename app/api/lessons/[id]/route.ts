@@ -1,33 +1,36 @@
-import { generateAside } from '@/lib/server/asides';
-import { aiOn, env, mode } from '@/lib/server/env';
-import { fail, ndjson, readJson, str } from '@/lib/server/http';
-import { lessonContext } from '@/lib/server/lessonctx';
-import { askPrompt } from '@/lib/server/prompts';
-import { admin, currentUser } from '@/lib/server/supabase';
+import { DEMO, DEMO_ID } from '@/lib/demo';
+import { fail, json } from '@/lib/server/http';
+import { mode } from '@/lib/server/env';
+import { store } from '@/lib/server/store';
+import { currentUser } from '@/lib/server/supabase';
+import type { LessonMeta } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
 
-/** A spoken question in the middle of a lesson. Signed-in users get a set number per lesson. */
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const body = await readJson(req);
-  const question = str(body?.question, 400);
-  if (!question) return fail(400, "I didn't catch a question.");
-  if (!aiOn) return fail(503, 'Questions need the AI key.', 'no_ai');
-  const idx = Number(body?.step);
-  const ctx = await lessonContext(id, idx);
-  if (!ctx) return fail(404, 'Step not found.');
-  if (mode === 'full') {
-    const user = await currentUser();
-    if (!user) return fail(401, 'Sign in to ask questions.');
-    const { count } = await admin().from('questions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('lesson_id', id);
-    if (!user.owner && (count ?? 0) >= env.asksPerLesson) return fail(429, `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
-    await admin().from('questions').insert({ user_id: user.id, lesson_id: id, question });
+  if (id === DEMO_ID) {
+    const meta: LessonMeta = { id, title: DEMO.outline.title, query: "Teach me Thevenin's theorem", subject: DEMO.outline.subject, status: 'complete', outline: DEMO.outline, stepCount: DEMO.steps.length, demo: true };
+    return json(meta);
   }
-  const said = (Array.isArray(body?.said) ? body!.said : []).map((s) => str(s, 400)).slice(-8);
-  return ndjson(async (emit, signal) => {
-    await generateAside({ kind: 'ask', emit, signal, prompt: askPrompt(ctx.title, ctx.step.title, question, said, body?.board ?? [], ctx.refs) });
-    emit({ type: 'end' });
-  }, req);
+  try {
+    return await load(id);
+  } catch (e) {
+    console.error('[chalk] lesson meta', e);
+    return fail(500, `Server error while opening the lesson: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
+  }
+}
+
+async function load(id: string) {
+  const l = await store.getLesson(id);
+  if (!l) return fail(404, 'Lesson not found.');
+  const user = await currentUser();
+  const isOwner = mode !== 'full' || (!!user && user.id === l.created_by);
+  if (l.status !== 'complete' && !isOwner) return fail(404, 'This lesson is still being written.');
+  store.addPlay(l.id).catch(() => {});
+  const meta: LessonMeta = {
+    id: l.id, slug: l.slug ?? undefined, title: l.title || l.query, query: l.query, subject: l.subject ?? undefined, status: l.status,
+    outline: l.outline, stepCount: l.step_count ?? 0, durationS: l.duration_s ?? undefined, createdAt: l.created_at, isOwner,
+  };
+  return json(meta);
 }

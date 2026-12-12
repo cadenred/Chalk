@@ -63,14 +63,14 @@ function Home() {
     unlockAudio();
     try {
       const r = await fetch('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) });
-      const j = await r.json();
+      const j = await r.json().catch(() => ({ error: `The server had a problem (error ${r.status}).` }));
       if (r.status === 402) { router.push('/credits?wall=1'); return; }
       if (r.status === 401) { router.push('/login?next=' + encodeURIComponent('/?q=' + text)); return; }
       if (!r.ok) { toast(j.error || 'Could not start that lesson.'); return; }
       refreshMe();
       router.push(`/l/${j.id}?live=1`);
     } catch {
-      toast('No connection. Try again.');
+      toast("Can't reach the server. Check your connection and try again.");
     } finally {
       setBusy(false);
       setSheet(null);
