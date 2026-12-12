@@ -1,6 +1,6 @@
 import { staticLesson } from '@/lib/demo';
 import { usageScope } from '@/lib/server/usage';
-import { mode } from '@/lib/server/env';
+import { fairUseDay, mode } from '@/lib/server/env';
 import { GenError, runStep } from '@/lib/server/generate';
 import { LIBRARY_CACHE, fail, ndjson, stepLines } from '@/lib/server/http';
 import { store, type LessonRow } from '@/lib/server/store';
@@ -42,7 +42,8 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
   if (!lesson) return fail(404, 'Lesson not found.');
   const user = await currentUser();
   const isOwner = mode !== 'full' || (!!user && user.id === lesson.created_by);
-  if (lesson.status !== 'complete' && !isOwner) return fail(404, 'This lesson is still being written.');
+  if (lesson.status !== 'complete' && !isOwner && !user?.owner) return fail(404, 'This lesson is still being written.');
+  if (lesson.hidden && !isOwner && !user?.owner) return fail(404, 'Lesson not found.');
 
   const total = lesson.step_count ?? (lesson.outline ? lesson.outline.chapters.reduce((t, c) => t + c.steps.length, 0) : null);
   if (total != null && idx >= total) return fail(404, 'No such step.');
@@ -54,10 +55,28 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
 
   const existing = await store.getStep(lesson.id, idx);
   if (existing?.status === 'ready' && existing.data) return ndjson(async (emit) => sendStored(emit, existing.data), undefined, lesson.status === 'complete' ? LIBRARY_CACHE : undefined);
-  if (!isOwner) return fail(404, 'This step is not ready yet.');
+  // The app owner sees only what exists, unless they pressed "Finish this lesson" (?finish=1).
+  const finishing = !!user?.owner && new URL(req.url).searchParams.get('finish') === '1';
+  if (!isOwner && !finishing) {
+    if (user?.owner) {
+      const written = (await store.allSteps(lesson.id)).length;
+      return fail(409, `Unfinished: ${written}${total ? ` of ${total}` : ''} steps`, 'unfinished');
+    }
+    return fail(404, 'This step is not ready yet.');
+  }
   if (lesson.status === 'failed') {
-    // the owner can try again (step 1 failing marks the whole lesson failed and refunds it)
+    // the creator can try again (step 1 failing marks the whole lesson failed and refunds it)
     if (idx !== 0) return fail(410, 'This lesson could not be written.', 'failed');
+    // The failed try was refunded, so a retry uses a lesson again (otherwise every retry
+    // that fails would hand back another free lesson).
+    if (mode === 'full' && lesson.created_by && !user?.owner && !lesson.charge) {
+      const { data: charge, error } = await admin().rpc('use_lesson', { p_user: lesson.created_by, p_cap: fairUseDay });
+      if (error) return fail(500, 'Could not check your balance.');
+      if (charge === 'cap') return fail(429, "You've learned a lot today. More tomorrow.", 'daily');
+      if (!charge) return fail(402, "You're out of lessons. Top up to try this one again.");
+      await store.updateLesson(lesson.id, { charge: charge as string });
+      lesson.charge = charge as string;
+    }
     await store.updateLesson(lesson.id, { status: 'generating' });
   }
   // steps are written in order: step n needs the outline from step 0
@@ -92,10 +111,15 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
       emit({ type: 'end' });
     } catch (e) {
       await store.failStep(lesson.id, idx).catch(() => {});
+      // keep the reason for Admin -> Library (migration 0008 adds the column; ignore if it's not there yet)
+      const why = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+      await store.updateLesson(lesson.id, { error: `Step ${idx + 1}: ${why}` }).catch(() => {});
       if (idx === 0) {
         await store.updateLesson(lesson.id, { status: 'failed' }).catch(() => {});
-        if (mode === 'full' && lesson.created_by && lesson.charge) {
-          await admin().rpc('refund_lesson', { p_user: lesson.created_by, p_kind: lesson.charge }).then(() => undefined, () => undefined);
+        if (mode === 'full' && lesson.created_by) {
+          // Refund at most once per charge: clear the charge first, and refund only if we were the one who cleared it.
+          const { data: rows } = await admin().from('lessons').update({ charge: null }).eq('id', lesson.id).not('charge', 'is', null).select('charge');
+          if (rows?.length && lesson.charge) await admin().rpc('refund_lesson', { p_user: lesson.created_by, p_kind: lesson.charge }).then(() => undefined, () => undefined);
         }
       }
       if (e instanceof GenError) { emit({ type: 'error', message: e.message, code: e.code }); return; }

@@ -43,7 +43,9 @@ export class NetSource implements LessonSource {
   private load(ls: LiveStep, attempt: number) {
     const i = ls.step.index;
     ls.quiet = attempt < 2;
-    streamStep(`/api/lessons/${encodeURIComponent(this.id)}/steps/${i}`, ls, {
+    // ?finish=1 (owner pressed "Finish this lesson"): missing steps get written; otherwise an owner only sees what exists
+    const finish = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('finish') === '1';
+    streamStep(`/api/lessons/${encodeURIComponent(this.id)}/steps/${i}${finish ? '?finish=1' : ''}`, ls, {
       onOutline: (o) => {
         this.outline = o;
         this.stepCount = o.chapters.reduce((t, c) => t + c.steps.length, 0);

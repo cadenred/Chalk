@@ -325,6 +325,7 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 .rules li.themerow { align-items: center; }
 /* Account: one panel, then plain rows separated by fill only */
 .who img.av { object-fit: cover; display: block; }
+.who span.av:not(.ic) { display: grid; place-items: center; font-weight: 700; font-size: 20px; }
 .who > div { min-width: 0; } .who span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .planrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; padding: 14px 16px; border-radius: 22px; background: var(--panel2); color: var(--ink); text-decoration: none; }
 .planrow span { font-size: 15px; font-weight: 600; } .planrow small { display: block; font-size: 12px; font-weight: 400; color: var(--dim); margin-bottom: 2px; }
@@ -509,3 +510,12 @@ html[data-theme="light"] .onb-art.line { background: transparent; padding: 0; }
 /* Home: Log in for people who already have an account (signed out only), left of the ? button */
 .loginpill { position: fixed; top: 22px; right: 64px; z-index: 14; height: 40px; padding: 0 18px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; }
 .loginpill:disabled { opacity: .6; }
+
+/* Admin: who paid, and the Payments tab */
+.adm-main span.adm-paid, .adm-side span.adm-paid { color: var(--ink); font-weight: 600; }
+.adm-rev { margin: 6px 0 12px; } .adm-rev b { font-size: 26px; }
+.adm-pay { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface); border-radius: 22px; }
+.adm-pay .adm-side b { font-family: inherit; font-size: 15px; font-weight: 700; }
+
+.adm-acts { display: grid; gap: 6px; flex: none; }
+.adm-lesson .adm-main span { white-space: normal; }

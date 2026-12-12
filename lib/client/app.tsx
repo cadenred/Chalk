@@ -7,6 +7,7 @@ import { setServerTts, initSpeech } from '../player/voice';
 import { uuid } from './uuid';
 import { InstallSheet, offerInstall } from '@/components/Install';
 import { usePathname, useRouter } from 'next/navigation';
+import { noteNavigation } from './back';
 
 export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null; setupWarn?: string | null }
 export interface ResumeItem { id: string; title: string; step: number; at?: string }
@@ -96,6 +97,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [lessonFromOnb, setLessonFromOnb] = useState(false);
+  // remember the previous in-app page, so Back buttons can return there
+  const lastPath = useRef<string | null>(null);
+  useEffect(() => { if (lastPath.current && lastPath.current !== path) noteNavigation(lastPath.current); lastPath.current = path; }, [path]);
   // Any account that hasn't finished or skipped onboarding goes to it, wherever it lands.
   // (The sign-in callback already sends people there; this catches every other way in.)
   useEffect(() => {

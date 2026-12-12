@@ -27,8 +27,11 @@ async function load(id: string) {
   if (!l) return fail(404, 'Lesson not found.');
   const user = await currentUser();
   const isOwner = mode !== 'full' || (!!user && user.id === l.created_by);
-  if (l.status !== 'complete' && !isOwner) return fail(404, 'This lesson is still being written.');
-  store.addPlay(l.id).catch(() => {});
+  // app owners can open any lesson (failed, unfinished, hidden) from Admin to check it
+  if (l.status !== 'complete' && !isOwner && !user?.owner) return fail(404, 'This lesson is still being written.');
+  if (l.hidden && !isOwner && !user?.owner) return fail(404, 'Lesson not found.');
+  // plays count real viewers: not the app owner, not the creator watching their own lesson being written
+  if (!user?.owner && !(isOwner && l.status !== 'complete')) store.addPlay(l.id).catch(() => {});
   const meta: LessonMeta = {
     id: l.id, slug: l.slug ?? undefined, title: l.title || l.query, query: l.query, subject: l.subject ?? undefined, status: l.status,
     outline: l.outline, stepCount: l.step_count ?? 0, durationS: l.duration_s ?? undefined, createdAt: l.created_at, isOwner,

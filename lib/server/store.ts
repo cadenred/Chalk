@@ -20,6 +20,9 @@ export interface LessonRow {
   duration_s: number | null;
   created_by: string | null;
   charge?: string | null;
+  hidden?: boolean;
+  hidden_reason?: string | null;
+  error?: string | null;
   plays: number;
   created_at: string;
 }
@@ -100,8 +103,12 @@ class SupabaseStore implements Store {
     return (data || []).map((r) => r.data as Step);
   }
   async library(limit: number) {
-    const { data } = await this.db.from('lessons').select('id,slug,title,subject,query,step_count,duration_s,plays')
+    const q = () => this.db.from('lessons').select('id,slug,title,subject,query,step_count,duration_s,plays')
       .eq('status', 'complete').order('plays', { ascending: false }).order('created_at', { ascending: false }).limit(limit);
+    // hidden lessons (sensitive, or hidden in Admin) never show; before migration 0008 there's no column yet
+    const r = await q().eq('hidden', false);
+    if (!r.error) return (r.data || []) as LibItem[];
+    const { data } = await q();
     return (data || []) as LibItem[];
   }
   async search(q: string, embedding: number[] | null, limit: number) {
@@ -203,11 +210,11 @@ class FileStore implements Store {
   }
   async library(limit: number) {
     const db = await load();
-    return Object.values(db.lessons).filter((l) => l.status === 'complete').sort((a, b) => b.plays - a.plays || b.created_at.localeCompare(a.created_at)).slice(0, limit).map(toItem);
+    return Object.values(db.lessons).filter((l) => l.status === 'complete' && !l.hidden).sort((a, b) => b.plays - a.plays || b.created_at.localeCompare(a.created_at)).slice(0, limit).map(toItem);
   }
   async search(q: string, _e: number[] | null, limit: number) {
     const db = await load();
-    return Object.values(db.lessons).filter((l) => l.status === 'complete').map((l) => ({ l, s: score(q, l) })).filter((x) => x.s >= 0.5)
+    return Object.values(db.lessons).filter((l) => l.status === 'complete' && !l.hidden).map((l) => ({ l, s: score(q, l) })).filter((x) => x.s >= 0.5)
       .sort((a, b) => b.s - a.s).slice(0, limit).map((x) => ({ ...toItem(x.l), score: x.s }));
   }
   async getAside(lessonId: string, step: number, kind: string, key: string) { return (await load()).asides[`${lessonId}:${step}:${kind}:${key}`] ?? null; }

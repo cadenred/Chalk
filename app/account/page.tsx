@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
+import { Avatar } from '@/components/Avatar';
 import { daysLeft } from '@/lib/plans';
 import { Menu } from '@/components/Menu';
 import { openHelp } from '@/components/Help';
@@ -83,10 +84,7 @@ export default function Account() {
 
       <div className="acct">
         <div className="who">
-          {me?.avatar
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img className="av" src={me.avatar} alt="" referrerPolicy="no-referrer" />
-            : <span className="av ic"><Icon name="user" /></span>}
+          {me?.avatar ? <Avatar className="av" url={me.avatar} name={me.name || me.email} /> : <span className="av ic"><Icon name="user" /></span>}
           <div>
             <b>{local ? 'This device' : signedIn ? (me?.name || 'Your account') : 'Not signed in'}</b>
             <span>{local ? 'No accounts in local mode' : signedIn ? (me?.email || me?.phone || '') : 'Continue with Google to start'}</span>

@@ -3,6 +3,7 @@ import { embed } from '@/lib/server/embed';
 import { fail, json, str } from '@/lib/server/http';
 import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
 import { LessonBody, parseBody } from '@/lib/server/schemas';
+import { REFUSED_MSG, moderate } from '@/lib/server/moderation';
 import { store } from '@/lib/server/store';
 import { admin, currentUser } from '@/lib/server/supabase';
 import { ABOUT, ABOUT_ID, DEMO, DEMO_ID, isAboutApp } from '@/lib/demo';
@@ -38,24 +39,28 @@ export async function POST(req: Request) {
   if (body instanceof Response) return body;
   const query = body.query;
   if (query.length < 3) return fail(400, 'Ask a question first.');
+  // Before anything is charged: explicit requests are refused; sensitive ones stay out of the library.
+  const verdict = await moderate(query);
+  if (verdict === 'refuse') return fail(400, REFUSED_MSG, 'refused');
+  const keepPrivate = async (id: string) => { if (verdict === 'private') await store.updateLesson(id, { hidden: true, hidden_reason: 'sensitive' }).catch((e) => console.error('[chalk] hide', e)); return id; };
   if (!aiOn) return fail(503, 'New lessons need an AI key (ANTHROPIC_API_KEY or GEMINI_API_KEY), or CHALK_FAKE_AI=1 to test. The library and demo still work.', 'no_ai');
   if (mode !== 'full') {
     const limited = await rateLimit(req, 'lesson', LIMITS.lesson);
     if (limited) return limited;
-    const id = await store.createLesson(query, null);
+    const id = await keepPrivate(await store.createLesson(query, null));
     return json({ id });
   }
   const user = await currentUser();
   if (!user) return fail(401, 'Sign in to start a new lesson.');
   const limited = await rateLimit(req, 'lesson', LIMITS.lesson, user.id);
   if (limited) return limited;
-  if (user.owner) return json({ id: await store.createLesson(query, user.id, null) });
+  if (user.owner) return json({ id: await keepPrivate(await store.createLesson(query, user.id, null)) });
   const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay });
   if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }
   if (charge === 'cap') return fail(429, "You've learned a lot today. More tomorrow.", 'daily');
   if (!charge) return fail(402, "You're out of lessons. Top up to start this one.");
   try {
-    const id = await store.createLesson(query, user.id, charge as string);
+    const id = await keepPrivate(await store.createLesson(query, user.id, charge as string));
     return json({ id, charged: charge });
   } catch (e) {
     await admin().rpc('refund_lesson', { p_user: user.id, p_kind: charge });

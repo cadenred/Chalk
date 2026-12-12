@@ -32,7 +32,8 @@ export type Card =
   | { kind: 'break'; long: boolean }
   | { kind: 'end'; live: boolean }
   | { kind: 'error'; message: string; code: string; step?: number; detail?: string }
-  | { kind: 'askfail'; question: string; message: string };
+  | { kind: 'askfail'; question: string; message: string }
+  | { kind: 'unfinished'; message: string; step: number };
 
 export interface OutlineRow { idx: number; chapter: number; chapterTitle: string; title: string; state: 'cur' | 'done' | 'ready' | 'prep'; secs?: number }
 
@@ -309,6 +310,8 @@ export class Player {
     this.think(null);
     if (code === '401') this.o.onNeed?.('auth', message);
     if (code === '402') this.o.onNeed?.('credits', message);
+    // a half-made lesson opened by the owner: stop at what exists, offer to finish it
+    if (code === 'unfinished') { this.set({ card: { kind: 'unfinished', message, step: step ?? 0 } }); return; }
     if (step == null || ['401', '402', '404', '410'].includes(code)) { this.set({ card: { kind: 'error', message, code } }); return; }
     const n = this.view.stepCount;
     const generic = /something went wrong|^HTTP \d+$/i.test(message);

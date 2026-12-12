@@ -16,7 +16,11 @@ export async function GET(req: Request) {
   const { data: made } = await admin().from('lessons').select('created_by').not('created_by', 'is', null).limit(50000);
   const count = new Map<string, number>();
   for (const r of made || []) count.set(r.created_by as string, (count.get(r.created_by as string) || 0) + 1);
-  let list = (users || []).map((u) => ({ ...u, lessons: count.get(u.id) || 0 }));
+  // money actually received (verified paid payments only)
+  const { data: paid } = await admin().from('payments').select('user_id,amount_pesewas').eq('status', 'paid').limit(50000);
+  const sum = new Map<string, { p: number; n: number }>();
+  for (const r of paid || []) { const k = r.user_id as string; const c = sum.get(k) || { p: 0, n: 0 }; c.p += r.amount_pesewas; c.n++; sum.set(k, c); }
+  let list = (users || []).map((u) => ({ ...u, lessons: count.get(u.id) || 0, paid_pesewas: sum.get(u.id)?.p || 0, paid_count: sum.get(u.id)?.n || 0 }));
   if (q) list = list.filter((u) => `${u.name || ''} ${u.email || ''} ${u.phone || ''}`.toLowerCase().includes(q));
   return json({ users: list });
 }

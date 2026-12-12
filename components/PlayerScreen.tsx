@@ -13,6 +13,7 @@ import { imageSource } from '@/lib/credit';
 import { HelpButton } from './Help';
 import { Icon } from './Icon';
 import { OutlineSheet } from './OutlineSheet';
+import { useBack } from '@/lib/client/back';
 
 const sub = (s: string) => s.split(/_(\w+)/).map((p, i) => (i % 2 ? <sub key={i}>{p}</sub> : p));
 
@@ -46,6 +47,7 @@ function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
 export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean; startAt: number }) {
   const { config, me, toast, saveResume } = useApp();
   const router = useRouter();
+  const back = useBack(); // to wherever they opened the lesson from (Admin, Library, Home…)
   const svgRef = useRef<SVGSVGElement>(null);
   const playerRef = useRef<Player | null>(null);
   const engineRef = useRef<BoardEngine | null>(null);
@@ -94,7 +96,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
       source,
       startAt: Math.min(startAt, Math.max(0, (meta.stepCount || 1) - 1)),
       onProgressSave: (step) => saveResume(step == null ? null : { id: meta.slug || meta.id, title: meta.title, step }, meta.slug || meta.id),
-      onExit: () => { router.push('/'); toast('Saved. Resume from here whenever you like.'); },
+      onExit: () => { back(); toast('Saved. Resume from here whenever you like.'); },
       onNeed: (what, msg) => {
         toast(msg);
         if (what === 'auth') router.push('/login?next=' + encodeURIComponent(location.pathname));
@@ -274,7 +276,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   if (loadErr) {
     return (
       <main className="screen page">
-        <div className="bar" style={{ paddingLeft: 0 }}><button className="round" aria-label="Back" onClick={() => router.push('/')}><Icon name="back" /></button><b>Lesson</b></div>
+        <div className="bar" style={{ paddingLeft: 0 }}><button className="round" aria-label="Back" onClick={back}><Icon name="back" /></button><b>Lesson</b></div>
         <p className="empty">{loadErr}</p>
       </main>
     );
@@ -285,7 +287,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   return (
     <section className="player" aria-label="Lesson">
       <div className="phead">
-        <button className="round" aria-label="Back" onClick={() => router.push('/')}><Icon name="back" /></button>
+        <button className="round" aria-label="Back" onClick={back}><Icon name="back" /></button>
         <div className="tt">
           <b>{v?.title || meta?.title || ' '}</b>
         </div>
@@ -375,6 +377,17 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                       <button className="btn pri" onClick={() => location.reload()}>Try again</button>
                     </div>
                   )}
+                </>
+              )}
+              {!needStart && card?.kind === 'unfinished' && (
+                <>
+                  <h3>{card.message}</h3>
+                  <p>This is everything written so far. It isn&rsquo;t in the library until it&rsquo;s finished.</p>
+                  <div className="row">
+                    {card.step > 0 && <button className="btn" onClick={() => P()?.jump(0)}>Watch again</button>}
+                    <button className="btn" onClick={back}>Back</button>
+                    <button className="btn pri" onClick={() => { location.href = `/l/${encodeURIComponent(meta?.id || id)}?finish=1&step=${card.step}`; }}>Finish this lesson</button>
+                  </div>
                 </>
               )}
               {!needStart && card?.kind === 'askfail' && (
