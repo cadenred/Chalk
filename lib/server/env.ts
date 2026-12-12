@@ -29,8 +29,10 @@ export const env = {
   // Free new lessons per day (refill at midnight UTC = Ghana time; unused ones don't carry over).
   // Accounts on the same phone share one allowance. CHALK_SIGNUP_FREE is the old name, still read.
   freePerDay: Math.max(0, parseInt(e('CHALK_FREE_PER_DAY') || e('CHALK_SIGNUP_FREE') || '2', 10) || 0),
-  // How many new devices one network (IP) can sign up per day before they share one allowance.
+  // Old setting: networks no longer limit free lessons. Still passed to the SQL call (ignored there).
   signupsPerIpDay: parseInt(e('CHALK_SIGNUPS_PER_IP_DAY') || '3', 10),
+  // Admin only: flag a network (IP) when this many new phones sign up from it within a day. Never limits anyone.
+  networkFlag: Math.max(2, parseInt(e('CHALK_NETWORK_FLAG') || '10', 10) || 10),
   // Help sheet's WhatsApp contact. Server only: the number never reaches the page.
   // Any format works: 0509298802, +233 50 929 8802, 00233509298802 -> 233509298802
   whatsappNumber: e('WHATSAPP_NUMBER').replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '233'),
@@ -57,14 +59,14 @@ export interface Plan { id: string; kind: 'pass' | 'pack'; name: string; ghs: nu
 
 /**
  * Prices, all from env so they change without code (edit in Vercel, then redeploy):
- *  CHALK_PASSES      "Name:days:cedis" list, shown in this order. Default "Semester Pass:120:179,Month Pass:30:59,Week Pass:7:25".
+ *  CHALK_PASSES      "Name:days:cedis" list, shown in this order. Default "3-Month Pass:90:149,Month Pass:30:59,Week Pass:7:25,Day Pass:1:12". A 1-day pass lasts 24 hours from payment.
  *  CHALK_RECOMMENDED name of the pass to raise and pre-select. Default "Month Pass".
- *  CHALK_STARTER     "lessons:cedis" for the small one-off pack. Default "5:10". Empty "0" hides it.
- *  CHALK_FAIR_USE_DAY hidden cap on new lessons per day for pass holders. Default 10.
+ *  CHALK_STARTER     "lessons:cedis" for an optional one-off pack, e.g. "5:10". Default off ("0").
+ *  CHALK_FAIR_USE_DAY most new lessons per day on a pass, shown on every pass card and in the copy. Default 10.
  */
 export const PLANS: Plan[] = (() => {
   const plans: Plan[] = [];
-  const raw = e('CHALK_PASSES') || 'Semester Pass:120:179,Month Pass:30:59,Week Pass:7:25';
+  const raw = e('CHALK_PASSES') || '3-Month Pass:90:149,Month Pass:30:59,Week Pass:7:25,Day Pass:1:12';
   raw.split(',').forEach((x, i) => {
     const [name, d, g] = x.split(':').map((y) => y.trim());
     const days = Number(d), ghs = Number(g);
@@ -73,7 +75,7 @@ export const PLANS: Plan[] = (() => {
   const rec = (e('CHALK_RECOMMENDED') || 'Month Pass').toLowerCase();
   const hit = plans.find((p) => p.name.toLowerCase() === rec) || plans[Math.floor(plans.length / 2)];
   if (hit) hit.recommended = true;
-  const [l, g] = (e('CHALK_STARTER') || '5:10').split(':').map((y) => Number(y.trim()));
+  const [l, g] = (e('CHALK_STARTER') || '0').split(':').map((y) => Number(y.trim()));
   if (Number.isInteger(l) && l > 0 && g > 0 && g <= 10000) plans.push({ id: 'starter', kind: 'pack', name: 'Starter', lessons: l, ghs: g });
   return plans;
 })();
@@ -91,6 +93,7 @@ export function clientConfig(): ClientConfig {
     supabaseKey: mode === 'full' ? env.supabaseKey : undefined,
     plans: PLANS,
     help: !!env.whatsappNumber,
+    fairUseDay,
     // Free new lessons per day (the field kept its old name).
     signupFree: env.freePerDay,
     paystackPublicKey: env.paystackPublic || undefined,

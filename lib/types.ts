@@ -221,6 +221,8 @@ export interface ClientConfig {
   plans: { id: string; kind: 'pass' | 'pack'; name: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }[];
   /** WhatsApp help is set up (the number itself stays on the server). */
   help?: boolean;
+  /** Most new lessons a pass holder can make per day (CHALK_FAIR_USE_DAY), shown on every pass. */
+  fairUseDay?: number;
   paystackPublicKey?: string;
   /** Free lessons a new account starts with. */
   signupFree?: number;

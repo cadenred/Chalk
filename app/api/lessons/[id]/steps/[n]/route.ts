@@ -72,8 +72,8 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
     if (mode === 'full' && lesson.created_by && !user?.owner && !lesson.charge) {
       const { data: charge, error } = await admin().rpc('use_lesson', { p_user: lesson.created_by, p_cap: fairUseDay, p_free: env.freePerDay });
       if (error) return fail(500, 'Could not check your balance.');
-      if (charge === 'cap') return fail(429, "You've learned a lot today. More tomorrow.", 'daily');
-      if (!charge) return fail(402, "You've used today's free lessons. They refill at midnight, or a pass lets you try this again now.");
+      if (charge === 'cap') return fail(429, `You've made ${fairUseDay} new lessons today. More tomorrow, and the library is always free.`, 'daily');
+      if (!charge) return fail(402, `You've used today's free lessons. They refill at midnight, or a pass gives you up to ${fairUseDay} new lessons a day.`);
       await store.updateLesson(lesson.id, { charge: charge as string });
       lesson.charge = charge as string;
     }

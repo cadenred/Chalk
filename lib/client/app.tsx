@@ -155,6 +155,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 function Welcome({ me, hold, skip }: { me: Me | null; hold: boolean; skip: boolean }) {
   const [n, setN] = useState<number | null>(null);
   const daily = me?.freePerDay ?? 2;
+  const cap = useContext(Ctx)?.config?.fairUseDay ?? 10;
   useEffect(() => { if (me?.signedIn && !me.unlimited && me.welcome != null) setN(me.welcome); }, [me]);
   // Onboarding already said the first lesson is free and started it: no sheet; install waits for Home.
   useEffect(() => {
@@ -177,7 +178,7 @@ function Welcome({ me, hold, skip }: { me: Me | null; hold: boolean; skip: boole
         ) : (
           <>
             <h3 className="hand">Welcome to Chalk</h3>
-            <p className="muted">{daily > 0 ? `This phone's free lessons for today were already used. You get ${perDay(daily)}, and they refill ${refillIn()}. ` : ''}Library lessons are always free to watch, and a pass gives you unlimited lessons made just for you.</p>
+            <p className="muted">{daily > 0 ? `This phone's free lessons for today were already used. You get ${perDay(daily)}, and they refill ${refillIn()}. ` : ''}Library lessons are always free to watch, and a pass gives you up to {cap} new lessons a day, made just for you.</p>
           </>
         )}
         <div className="row"><button className="btn pri" onClick={close}>Got it</button></div>

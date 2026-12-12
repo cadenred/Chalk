@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { Avatar } from '@/components/Avatar';
-import { daysLeft } from '@/lib/plans';
+import { passLeft } from '@/lib/plans';
 import { Menu } from '@/components/Menu';
 import { openHelp } from '@/components/Help';
 import { openInstall, useInstall } from '@/components/Install';
@@ -63,7 +63,7 @@ export default function Account() {
   let plan = '';
   if (signedIn && me) {
     if (me.unlimited) plan = 'Unlimited';
-    else if (me.pass) plan = `${me.pass.name} · ${plural(daysLeft(me.pass.until), 'day')} left`;
+    else if (me.pass) plan = `${me.pass.name} · ${passLeft(me.pass.until)}`;
     else {
       const f = me.freeLessons ?? 0, c = me.credits ?? 0;
       plan = [f ? `${f} free today` : '', c ? `${plural(c, 'lesson')} left` : ''].filter(Boolean).join(' · ') || 'No free lessons left today';

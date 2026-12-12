@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
 import { useApp } from '@/lib/client/app';
 import { Plans } from '@/components/Plans';
-import { daysLeft } from '@/lib/plans';
+import { passLeft, perDayCap } from '@/lib/plans';
 import { perDay, refillIn } from '@/lib/client/refill';
 
 const NETS = [{ id: 'mtn', label: 'MTN MoMo' }, { id: 'telecel', label: 'Telecel' }, { id: 'at', label: 'AT Money' }];
@@ -31,7 +31,7 @@ function Credits() {
   const nFree = config?.signupFree ?? 2;
   const note = `${nFree > 0 ? `Everyone gets ${perDay(nFree)}, refilled at midnight. ` : ''}Library lessons are always free to watch. You pay once. Nothing renews by itself.`;
   const bal = me?.local ? 'Unlimited (local mode)' : me?.unlimited ? 'Unlimited'
-    : me?.pass ? `${me.pass.name} · ${daysLeft(me.pass.until)} day${daysLeft(me.pass.until) > 1 ? 's' : ''} left`
+    : me?.pass ? `${me.pass.name} · ${passLeft(me.pass.until)}`
     : lessons || (nFree > 0 ? `No free lessons left today · more ${refillIn()}` : 'No lessons left');
 
   function watch(reference: string) {
@@ -90,7 +90,7 @@ function Credits() {
     <main className="screen page" aria-label="Plans">
       <Menu />
       <div className="bar"><b>Plans</b></div>
-      {wall && <p className="wall">{nFree > 0 ? `You've used today's free lessons. They refill ${refillIn()}. Want more now? A pass gives you unlimited new lessons.` : 'You’ve used your free lessons. A pass gives you unlimited new lessons.'} Library lessons stay free to watch.</p>}
+      {wall && <p className="wall">{nFree > 0 ? `You've used today's free lessons. They refill ${refillIn()}. Want more now? A pass gives you ${perDayCap(config?.fairUseDay)}.` : `You’ve used your free lessons. A pass gives you ${perDayCap(config?.fairUseDay)}.`} Library lessons stay free to watch.</p>}
       <div className="sp">
         <h4>{me?.pass ? 'Your pass' : 'Your balance'}</h4>
         <div className="bal">{me ? bal : '…'}</div>
