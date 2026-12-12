@@ -7,6 +7,7 @@ import type { Me } from '@/lib/client/app';
 import { startListening, type Listening } from '@/lib/client/mic';
 import { unlockAudio } from '@/lib/player/voice';
 import { STUDIES, studyById } from '@/lib/study';
+import { refillIn } from '@/lib/client/refill';
 
 /*
  * Three short screens after the first sign-in: everyone gets stuck, what are you studying,
@@ -43,6 +44,8 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
   const lis = useRef<Listening | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const local = config?.mode !== 'full';
+  // Owner preview from Admin: walk the screens, save nothing, start nothing.
+  const preview = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === '1';
 
   // fetch the next screens' pictures in the background
   useEffect(() => { IMAGES.slice(1).forEach((src) => { const i = new Image(); i.decoding = 'async'; i.src = src; }); }, []);
@@ -55,12 +58,14 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
   });
 
   async function skip() {
+    if (preview) { router.replace('/admin'); return; }
     await save(study, local);
     onDone(false, false);
   }
 
   async function teach(q: string) {
     q = q.trim();
+    if (preview) { router.replace('/admin'); return; }
     if (q.length < 3) { setErr('Type or say what you want to understand.'); input.current?.focus(); return; }
     if (config && !config.ai) { setErr('New lessons need the AI key. You can still watch the library.'); return; }
     setBusy(true);
@@ -102,7 +107,7 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
   }
 
   const free = me?.freeLessons ?? 0;
-  // Free lessons are once per device: a second account on the same phone starts with none.
+  // Free lessons are a daily allowance per phone: accounts on the same phone share it.
   const needsPlan = !local && !!me?.signedIn && !me.unlimited && !me.pass && free <= 0 && (me.credits ?? 0) <= 0;
   const examples = (studyById(study) ?? STUDIES[STUDIES.length - 1]).examples;
 
@@ -147,7 +152,7 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
 
         {step === 2 && (
           <section className="onb-s" key="s2">
-            <h1><span>{local || me?.unlimited ? 'Let’s start.' : free > 0 ? 'Your first lesson is on us.' : 'Let’s start.'}</span><b>What&rsquo;s one thing you&rsquo;ve never really understood?</b></h1>
+            <h1><span>{local || me?.unlimited ? 'Let’s start.' : free > 0 ? 'Today’s lessons are on us.' : 'Let’s start.'}</span><b>What&rsquo;s one thing you&rsquo;ve never really understood?</b></h1>
             <div className="onb-art line small">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={IMAGES[2]} alt="" decoding="async" loading="lazy" />
@@ -165,7 +170,7 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
                 <Icon name="mic" />
               </button>
             </form>
-            <p className="onb-err" aria-live="polite">{err || (needsPlan ? 'The free lessons on this device were already used, so this one needs a plan. Library lessons stay free.' : '')}</p>
+            <p className="onb-err" aria-live="polite">{err || (needsPlan ? `Today's free lessons on this phone are used. They refill ${refillIn()}, or a pass starts this one now. Library lessons stay free.` : '')}</p>
             <button className="onb-go" onClick={() => teach(text)} disabled={busy}>
               {busy ? <>Starting <span className="dots"><i /><i /><i /></span></> : needsPlan ? 'Teach me (see plans)' : 'Teach me'}
             </button>

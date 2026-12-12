@@ -1,6 +1,6 @@
 import { staticLesson } from '@/lib/demo';
 import { usageScope } from '@/lib/server/usage';
-import { fairUseDay, mode } from '@/lib/server/env';
+import { env, fairUseDay, mode } from '@/lib/server/env';
 import { GenError, runStep } from '@/lib/server/generate';
 import { LIBRARY_CACHE, fail, ndjson, stepLines } from '@/lib/server/http';
 import { store, type LessonRow } from '@/lib/server/store';
@@ -70,10 +70,10 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
     // The failed try was refunded, so a retry uses a lesson again (otherwise every retry
     // that fails would hand back another free lesson).
     if (mode === 'full' && lesson.created_by && !user?.owner && !lesson.charge) {
-      const { data: charge, error } = await admin().rpc('use_lesson', { p_user: lesson.created_by, p_cap: fairUseDay });
+      const { data: charge, error } = await admin().rpc('use_lesson', { p_user: lesson.created_by, p_cap: fairUseDay, p_free: env.freePerDay });
       if (error) return fail(500, 'Could not check your balance.');
       if (charge === 'cap') return fail(429, "You've learned a lot today. More tomorrow.", 'daily');
-      if (!charge) return fail(402, "You're out of lessons. Top up to try this one again.");
+      if (!charge) return fail(402, "You've used today's free lessons. They refill at midnight, or a pass lets you try this again now.");
       await store.updateLesson(lesson.id, { charge: charge as string });
       lesson.charge = charge as string;
     }

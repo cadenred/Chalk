@@ -9,6 +9,7 @@ import { startListening, type Listening } from '@/lib/client/mic';
 import { unlockAudio } from '@/lib/player/voice';
 import { isAboutApp } from '@/lib/about';
 import { GoogleG } from '@/components/GoogleG';
+import { refillIn } from '@/lib/client/refill';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
 
@@ -165,7 +166,7 @@ function Home() {
   const left = me?.unlimited ? Infinity : me?.freeLessons ?? 0, credits = me?.credits ?? 0;
   const local = config?.mode !== 'full';
   const canStart = local || !!me?.unlimited || !!me?.pass || left > 0 || credits > 0;
-  const note = me?.unlimited ? 'Unlimited on your account.' : me?.pass ? `Included in your ${me.pass.name}.` : left > 0 ? `Uses 1 of your ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} lessons.` : "You're out of lessons. Top up to start this one.";
+  const note = me?.unlimited ? 'Unlimited on your account.' : me?.pass ? `Included in your ${me.pass.name}.` : left > 0 ? `Uses 1 of today's ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} lessons.` : `You've used today's free lessons. They refill ${refillIn()}.`;
   return (
     <main className="screen home">
       <Menu />
@@ -196,7 +197,7 @@ function Home() {
             <div className="grab" />
             <h3 className="hand">Sign in to start this lesson</h3>
             <p className="muted">&ldquo;{signIn}&rdquo;</p>
-            <p className="muted">It&rsquo;s free with your Google account, and your first lessons are on us. We only use your name and email.</p>
+            <p className="muted">It&rsquo;s free with your Google account, and you get free lessons every day. We only use your name and email.</p>
             <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 14 }} onClick={() => google(signIn)} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
           </div>
         </>

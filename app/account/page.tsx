@@ -65,8 +65,8 @@ export default function Account() {
     if (me.unlimited) plan = 'Unlimited';
     else if (me.pass) plan = `${me.pass.name} · ${plural(daysLeft(me.pass.until), 'day')} left`;
     else {
-      const n = (me.freeLessons ?? 0) + (me.credits ?? 0);
-      plan = n ? `${plural(n, 'lesson')} left` : 'No lessons left';
+      const f = me.freeLessons ?? 0, c = me.credits ?? 0;
+      plan = [f ? `${f} free today` : '', c ? `${plural(c, 'lesson')} left` : ''].filter(Boolean).join(' · ') || 'No free lessons left today';
     }
   }
 

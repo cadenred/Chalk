@@ -1,13 +1,14 @@
 import { env, mode } from '@/lib/server/env';
 import { json } from '@/lib/server/http';
 import { admin, clientIds, currentUser } from '@/lib/server/supabase';
+import { freeLeft } from '@/lib/server/free';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   if (mode !== 'full') return json({ signedIn: false, local: true, freeLessons: null, credits: null, adminOff: 'local' });
   const u = await currentUser();
-  if (!u) return json({ signedIn: false, freeLessons: env.signupFree, credits: 0 });
+  if (!u) return json({ signedIn: false, freeLessons: env.freePerDay, credits: 0 });
   // study/onboarded_at come from migration 0005; if it hasn't been run yet, read without them.
   const COLS = 'phone,email,free_lessons,credits,free_claimed,pass_until,pass_name';
   type Prof = { phone: string | null; email: string | null; free_lessons: number | null; credits: number | null; free_claimed: boolean | null; pass_until: string | null; pass_name: string | null; study?: string | null; onboarded_at?: string | null };
@@ -26,27 +27,29 @@ export async function GET(req: Request) {
     await admin().from('profiles').upsert({ id: u.id, phone: u.phone, email: u.email }, { onConflict: 'id' });
     data = await read();
   }
-  // First visit after sign-up: give the free lessons, at most once per device and a few per network a day.
+  // First visit after sign-up: link the account to its phone's daily free allowance (shared by every account on that phone).
   let welcome: number | undefined;
   if (data && !data.free_claimed && !u.owner) {
     const { ip, device } = clientIds(req);
-    const { data: n, error } = await admin().rpc('claim_free_lessons', { p_user: u.id, p_device: device, p_ip: ip, p_free: env.signupFree, p_ip_limit: env.signupsPerIpDay });
+    const { data: n, error } = await admin().rpc('claim_free_lessons', { p_user: u.id, p_device: device, p_ip: ip, p_free: env.freePerDay, p_ip_limit: env.signupsPerIpDay });
     if (error) console.error('[chalk] claim', error);
-    else if (typeof n === 'number' && n >= 0) { welcome = n; data.free_lessons = (data.free_lessons ?? 0) + n; }
+    else if (typeof n === 'number' && n >= 0) welcome = n;
   }
   // Keep the owner's user list fresh: name and photo from Google, and when they were last here.
   const meta = u.meta || {};
   admin().from('profiles').update({ last_seen: new Date().toISOString(), ...(meta.name ? { name: meta.name } : {}), ...(meta.avatar ? { avatar_url: meta.avatar } : {}), ...(u.email ? { email: u.email } : {}) }).eq('id', u.id).then(() => undefined, () => undefined);
+  // Free new lessons left today (null = migration 0009 not run yet: fall back to the old balance).
+  const left = u.owner ? null : (await freeLeft([u.id]))?.get(u.id);
   const pass = data?.pass_until && new Date(data.pass_until).getTime() > Date.now() ? { name: data.pass_name || 'Pass', until: data.pass_until } : null;
   return json({
     signedIn: true, pass, phone: data?.phone ?? u.phone, email: u.email ?? data?.email ?? null,
-    freeLessons: data?.free_lessons ?? 0, credits: data?.credits ?? 0, unlimited: u.owner, welcome,
+    freeLessons: left ?? data?.free_lessons ?? 0, freePerDay: env.freePerDay, credits: data?.credits ?? 0, unlimited: u.owner, welcome,
     name: meta.name ?? null, avatar: meta.avatar ?? null,
     // Onboarding shows once, after the first sign-in.
     // On the login (app_metadata) first; an explicit reset (false) wins over an old profile date.
     onboard: u.onboarded === true ? false : u.onboarded === false ? true : !data?.onboarded_at,
     study: u.study ?? data?.study ?? null,
-    setupWarn: u.owner && missing0005 ? 'The database is missing migration 0005_onboarding.sql.' : null,
+    setupWarn: u.owner && missing0005 ? 'The database is missing migration 0005_onboarding.sql.' : u.owner && !(await freeLeft([u.id])) ? 'The database is missing migration 0009_free_daily.sql.' : null,
     // Setup hint for the Account screen: nobody is an owner because no owner is configured at all.
     adminOff: !u.owner && !env.ownerEmails.length && !env.ownerPhones.length ? 'no_owners' : null,
   });

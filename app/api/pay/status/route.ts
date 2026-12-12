@@ -3,6 +3,7 @@ import { fail, json } from '@/lib/server/http';
 import { settle } from '@/lib/server/paystack';
 import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
 import { admin, currentUser } from '@/lib/server/supabase';
+import { freeLeft } from '@/lib/server/free';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,6 @@ export async function GET(req: Request) {
       status = 'failed';
     } else if (Date.now() - new Date(row.created_at).getTime() > 240_000) status = 'failed';
   }
-  const { data: p } = await admin().from('profiles').select('credits,free_lessons,pass_until').eq('id', user.id).maybeSingle();
-  return json({ status, credits: row.credits, passName: row.pass_days ? row.pass_name : null, passUntil: p?.pass_until ?? null, balance: p?.credits ?? 0, freeLessons: p?.free_lessons ?? 0 });
+  const { data: p } = await admin().from('profiles').select('credits,pass_until').eq('id', user.id).maybeSingle();
+  return json({ status, credits: row.credits, passName: row.pass_days ? row.pass_name : null, passUntil: p?.pass_until ?? null, balance: p?.credits ?? 0, freeLessons: (await freeLeft([user.id]))?.get(user.id) ?? 0 });
 }

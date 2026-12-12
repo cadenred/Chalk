@@ -5,6 +5,7 @@ import { Menu } from '@/components/Menu';
 import { useApp } from '@/lib/client/app';
 import { Plans } from '@/components/Plans';
 import { daysLeft } from '@/lib/plans';
+import { perDay, refillIn } from '@/lib/client/refill';
 
 const NETS = [{ id: 'mtn', label: 'MTN MoMo' }, { id: 'telecel', label: 'Telecel' }, { id: 'at', label: 'AT Money' }];
 
@@ -26,12 +27,12 @@ function Credits() {
   useEffect(() => { if (!planId && plans.length) setPlanId((plans.find((x) => x.recommended) || plans[0]).id); }, [plans, planId]);
   const p = plans.find((x) => x.id === planId);
   const free = me?.freeLessons ?? 0, credits = me?.credits ?? 0;
-  const lessons = (free ? `${free} free lesson${free > 1 ? 's' : ''}` : '') + (free && credits ? ' · ' : '') + (credits ? `${credits} lesson${credits > 1 ? 's' : ''}` : '');
+  const lessons = (free ? `${free} free lesson${free > 1 ? 's' : ''} left today` : '') + (free && credits ? ' · ' : '') + (credits ? `${credits} lesson${credits > 1 ? 's' : ''}` : '');
   const nFree = config?.signupFree ?? 2;
-  const note = `Library lessons are always free to watch.${nFree > 0 ? ` New accounts get their first ${nFree === 1 ? 'lesson' : `${nFree} lessons`} free.` : ''} You pay once. Nothing renews by itself.`;
+  const note = `${nFree > 0 ? `Everyone gets ${perDay(nFree)}, refilled at midnight. ` : ''}Library lessons are always free to watch. You pay once. Nothing renews by itself.`;
   const bal = me?.local ? 'Unlimited (local mode)' : me?.unlimited ? 'Unlimited'
     : me?.pass ? `${me.pass.name} · ${daysLeft(me.pass.until)} day${daysLeft(me.pass.until) > 1 ? 's' : ''} left`
-    : lessons || 'No lessons left';
+    : lessons || (nFree > 0 ? `No free lessons left today · more ${refillIn()}` : 'No lessons left');
 
   function watch(reference: string) {
     const t0 = Date.now();
@@ -89,7 +90,7 @@ function Credits() {
     <main className="screen page" aria-label="Plans">
       <Menu />
       <div className="bar"><b>Plans</b></div>
-      {wall && <p className="wall">You&rsquo;ve used your free lessons. Library lessons stay free to watch.</p>}
+      {wall && <p className="wall">{nFree > 0 ? `You've used today's free lessons. They refill ${refillIn()}. Want more now? A pass gives you unlimited new lessons.` : 'You’ve used your free lessons. A pass gives you unlimited new lessons.'} Library lessons stay free to watch.</p>}
       <div className="sp">
         <h4>{me?.pass ? 'Your pass' : 'Your balance'}</h4>
         <div className="bal">{me ? bal : '…'}</div>

@@ -1,4 +1,4 @@
-import { aiOn, fairUseDay, mode } from '@/lib/server/env';
+import { aiOn, env, fairUseDay, mode } from '@/lib/server/env';
 import { embed } from '@/lib/server/embed';
 import { fail, json, str } from '@/lib/server/http';
 import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
@@ -55,10 +55,10 @@ export async function POST(req: Request) {
   const limited = await rateLimit(req, 'lesson', LIMITS.lesson, user.id);
   if (limited) return limited;
   if (user.owner) return json({ id: await keepPrivate(await store.createLesson(query, user.id, null)) });
-  const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay });
+  const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay, p_free: env.freePerDay });
   if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }
   if (charge === 'cap') return fail(429, "You've learned a lot today. More tomorrow.", 'daily');
-  if (!charge) return fail(402, "You're out of lessons. Top up to start this one.");
+  if (!charge) return fail(402, "You've used today's free lessons. They refill at midnight, or a pass gives you unlimited lessons now.");
   try {
     const id = await keepPrivate(await store.createLesson(query, user.id, charge as string));
     return json({ id, charged: charge });

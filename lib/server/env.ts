@@ -26,8 +26,10 @@ export const env = {
   // Owner Google accounts (comma-separated emails): unlimited, like OWNER_PHONES, and can open Admin.
   // Case, spaces, quotes and Gmail dots don't matter (see lib/email.ts).
   ownerEmails: emailList(e('OWNER_EMAILS')),
-  // Free lessons a new account gets, and how many new accounts one network (IP) can claim them for per day.
-  signupFree: parseInt(e('CHALK_SIGNUP_FREE') || '2', 10),
+  // Free new lessons per day (refill at midnight UTC = Ghana time; unused ones don't carry over).
+  // Accounts on the same phone share one allowance. CHALK_SIGNUP_FREE is the old name, still read.
+  freePerDay: Math.max(0, parseInt(e('CHALK_FREE_PER_DAY') || e('CHALK_SIGNUP_FREE') || '2', 10) || 0),
+  // How many new devices one network (IP) can sign up per day before they share one allowance.
   signupsPerIpDay: parseInt(e('CHALK_SIGNUPS_PER_IP_DAY') || '3', 10),
   // Help sheet's WhatsApp contact. Server only: the number never reaches the page.
   // Any format works: 0509298802, +233 50 929 8802, 00233509298802 -> 233509298802
@@ -89,7 +91,8 @@ export function clientConfig(): ClientConfig {
     supabaseKey: mode === 'full' ? env.supabaseKey : undefined,
     plans: PLANS,
     help: !!env.whatsappNumber,
-    signupFree: env.signupFree,
+    // Free new lessons per day (the field kept its old name).
+    signupFree: env.freePerDay,
     paystackPublicKey: env.paystackPublic || undefined,
   };
 }

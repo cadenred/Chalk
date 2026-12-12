@@ -5,6 +5,7 @@ import { useApp } from '@/lib/client/app';
 import { Icon } from './Icon';
 import { Plans } from './Plans';
 import { openHelp } from './Help';
+import { perDay } from '@/lib/client/refill';
 
 const STEPS: { n: string; title: string; text: string }[] = [
   { n: '1', title: 'Ask', text: 'Type or say what you’re stuck on. A formula, a process, a whole topic.' },
@@ -14,7 +15,7 @@ const STEPS: { n: string; title: string; text: string }[] = [
 
 const FAQ: { q: string; a: string }[] = [
   { q: 'What can I ask?', a: 'Anything you want explained. Any subject. It shines wherever seeing it drawn makes the difference, from maths and science to how something works.' },
-  { q: 'Is it free?', a: 'Your first lessons are free when you sign up. A new lesson is one Chalk builds just for you. After that, pick a pass for unlimited new lessons, or Starter for a few. Lessons already in the library are always free to watch.' },
+  { q: 'Is it free?', a: 'Yes. You get {free} every day, refilled at midnight. A new lesson is one Chalk builds just for you. Want more? Pick a pass for unlimited new lessons, or Starter for a few. Lessons already in the library are always free to watch.' },
   { q: 'Does a pass renew by itself?', a: 'No. A pass is one MoMo payment for a set number of days, and it simply ends. Buying another adds the days on top. Starter lessons never expire.' },
   { q: 'How do I pay?', a: 'Mobile money: MTN MoMo, Telecel Cash or AT Money. You approve the payment on your phone.' },
 ];
@@ -42,10 +43,10 @@ function Demo() {
 
 /** What signed-out visitors see at "/". */
 export function Landing() {
-  const { config, me } = useApp();
+  const { config } = useApp();
   const [busy, setBusy] = useState(false);
   const [faq, setFaq] = useState<number | null>(null);
-  const free = me?.freeLessons ?? 2;
+  const free = config?.signupFree ?? 2;
   const plans = config?.plans || [];
 
   // Straight to the search bar. Sign-in comes when they ask their first question.
@@ -88,7 +89,7 @@ export function Landing() {
 
       <section className="ld-sec ld-price">
         <h2>Pricing</h2>
-        <p className="ld-free">Your first {free} lesson{free === 1 ? '' : 's'} free. Then pick what fits.</p>
+        <p className="ld-free">{free} free lesson{free === 1 ? '' : 's'} every day. Want more? Pick what fits.</p>
         {plans.length > 0 && <Plans plans={plans} />}
         <p className="ld-note">Unlimited means as many lessons made for you as you like, plus questions and rewatches. Library lessons are always free. Passes are one MoMo payment and never renew by themselves.</p>
       </section>
@@ -97,7 +98,7 @@ export function Landing() {
       <section className="ld-sec">
         <h2>Questions</h2>
         <ul className="faq">
-          {FAQ.map((f, i) => (
+          {FAQ.map((f) => ({ ...f, a: f.a.replace('{free} every day', perDay(config?.signupFree ?? 2)) })).map((f, i) => (
             <li key={f.q}>
               <button aria-expanded={faq === i} onClick={() => setFaq(faq === i ? null : i)}><span>{f.q}</span><Icon name={faq === i ? 'close' : 'plus'} /></button>
               {faq === i && <p>{f.a}</p>}

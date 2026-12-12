@@ -519,3 +519,4 @@ html[data-theme="light"] .onb-art.line { background: transparent; padding: 0; }
 
 .adm-acts { display: grid; gap: 6px; flex: none; }
 .adm-lesson .adm-main span { white-space: normal; }
+.bar .adm-preview { margin-left: auto; font-size: 14px; color: var(--ink); opacity: .7; text-decoration: none; padding: 8px 12px; border-radius: 999px; background: var(--surface); }

@@ -3,6 +3,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { Icon } from './Icon';
+import { perDay } from '@/lib/client/refill';
 
 /** Open the help sheet from anywhere (menu, corner button, player header). */
 export const openHelp = () => window.dispatchEvent(new Event('chalk:help'));
@@ -27,7 +28,7 @@ const GUIDE: { icon: string; title: string; text: string }[] = [
 ];
 
 const FAQ: { q: string; a: string }[] = [
-  { q: 'How does paying work?', a: 'A new lesson is one Chalk builds just for you. Your first few are free. After that, a pass gives you unlimited new lessons for a set time, or Starter gives you a few. You pay once with MoMo and nothing renews. Lessons already in the library are always free to watch, and questions during a lesson are included.' },
+  { q: 'How does paying work?', a: 'A new lesson is one Chalk builds just for you. You get {free} every day, refilled at midnight. Want more? A pass gives you unlimited new lessons for a set time, or Starter gives you a few. You pay once with MoMo and nothing renews. Lessons already in the library are always free to watch, and questions during a lesson are included.' },
   { q: 'Why did a lesson fail?', a: 'Usually a weak connection or the AI being busy. Tap Retry on the step that failed; earlier steps are kept. If the very first step fails, the lesson is refunded automatically.' },
   { q: 'What happens to my questions?', a: 'Your question is sent to our AI provider to write the lesson. Finished lessons join the shared library so others can watch them. Your name and account are never shown on a lesson.' },
   { q: 'Can I get a refund?', a: 'Lessons that fail to start are refunded to your balance on their own. For payment problems, message us on WhatsApp with the time and amount and we will sort it out.' },
@@ -67,7 +68,7 @@ export function HelpSheet() {
         </ul>
         <h3 className="hand">Questions</h3>
         <ul className="faq">
-          {FAQ.map((f, i) => (
+          {FAQ.map((f) => ({ ...f, a: f.a.replace('{free} every day', perDay(config?.signupFree ?? 2)) })).map((f, i) => (
             <li key={f.q}>
               <button aria-expanded={faq === i} onClick={() => setFaq(faq === i ? null : i)}><span>{f.q}</span><Icon name={faq === i ? 'close' : 'plus'} /></button>
               {faq === i && <p>{f.a}</p>}

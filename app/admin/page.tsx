@@ -49,8 +49,9 @@ function plan(u: U) {
     const d = Math.ceil((new Date(u.pass_until).getTime() - Date.now()) / 864e5);
     return `${u.pass_name || 'Pass'} · ${d} day${d > 1 ? 's' : ''}`;
   }
-  if (u.credits) return `Starter · ${u.credits} left` + (u.free_lessons ? ` · ${u.free_lessons} free` : '');
-  return u.free_lessons ? `Free · ${u.free_lessons} left` : 'Free · nothing left';
+  // free_lessons = free new lessons left today (daily allowance, shared by accounts on one phone)
+  if (u.credits) return `Starter · ${u.credits} left` + (u.free_lessons ? ` · ${u.free_lessons} free today` : '');
+  return u.free_lessons ? `Free · ${u.free_lessons} left today` : 'Free · none left today';
 }
 const paidLine = (u: U) => (u.paid_pesewas ? `Paid GH₵ ${(u.paid_pesewas / 100).toFixed(0)}${(u.paid_count || 0) > 1 ? ` · ${u.paid_count} payments` : ''}` : 'Never paid');
 
@@ -79,17 +80,7 @@ function Users() {
     const k = (u: U) => (sort === 'lessons' ? u.lessons : new Date((sort === 'active' ? u.last_seen : u.created_at) || 0).getTime());
     return l.sort((a, b) => k(b) - k(a));
   }, [list, q, sort, who]);
-  const [resetMsg, setResetMsg] = useState('');
-  async function resetOnboarding(id: string) {
-    setResetMsg('Resetting…');
-    const r = await fetch(`/api/admin/users/${id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'reset_onboarding' }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { setResetMsg(j.error || 'Could not reset.'); return; }
-    setResetMsg('Done. Onboarding shows on their next visit to Home.');
-    setOpen((o) => (o ? { ...o, onboarded: false } : o));
-  }
   async function show(id: string) {
-    setResetMsg('');
     const r = await fetch(`/api/admin/users/${id}`, { cache: 'no-store' });
     if (r.ok) setOpen(await r.json());
   }
@@ -134,10 +125,8 @@ function Users() {
               <li><span>New lessons</span><span>{open.lessons.length}</span></li>
               <li><span>Questions asked</span><span>{open.questions}</span></li>
               <li><span>AI cost so far</span><span>{money(open.totalUsd)}</span></li>
-              <li><span>Onboarding</span><span>{open.onboarded === false ? 'Shows next visit' : open.onboarded ? 'Done' : 'Not recorded'}</span></li>
+              <li><span>Onboarding</span><span>{open.onboarded ? 'Done' : open.onboarded === false ? 'Not yet' : 'Not recorded'}</span></li>
             </ul>
-            <div className="row"><button className="btn" onClick={() => resetOnboarding(open.user.id)}>Show onboarding again</button></div>
-            {resetMsg && <p className="muted" aria-live="polite" style={{ margin: '10px 4px 0' }}>{resetMsg}</p>}
             <h2 className="sec">Lessons</h2>
             <ul className="rules">
               {open.lessons.length ? open.lessons.map((l) => (
@@ -284,7 +273,7 @@ export default function Admin() {
   return (
     <main className="screen page" aria-label="Admin">
       <Menu />
-      <div className="bar"><b>Admin</b></div>
+      <div className="bar"><b>Admin</b>{me?.unlimited && <Link href="/welcome?preview=1&step=0" className="adm-preview" onClick={keepScroll}>Preview onboarding</Link>}</div>
       {!me ? null : !me.unlimited ? <p className="muted adm-pad">Owners only.</p> : (
         <>
           <div className="seg adm-tabs" role="tablist">

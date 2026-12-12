@@ -8,8 +8,9 @@ import { uuid } from './uuid';
 import { InstallSheet, offerInstall } from '@/components/Install';
 import { usePathname, useRouter } from 'next/navigation';
 import { noteNavigation } from './back';
+import { perDay, refillIn } from '@/lib/client/refill';
 
-export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null; setupWarn?: string | null }
+export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; freePerDay?: number; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null; setupWarn?: string | null }
 export interface ResumeItem { id: string; title: string; step: number; at?: string }
 
 interface AppCtx {
@@ -153,6 +154,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 /** One-time sheet after a new account is made: how many lessons they start with. */
 function Welcome({ me, hold, skip }: { me: Me | null; hold: boolean; skip: boolean }) {
   const [n, setN] = useState<number | null>(null);
+  const daily = me?.freePerDay ?? 2;
   useEffect(() => { if (me?.signedIn && !me.unlimited && me.welcome != null) setN(me.welcome); }, [me]);
   // Onboarding already said the first lesson is free and started it: no sheet; install waits for Home.
   useEffect(() => {
@@ -169,13 +171,13 @@ function Welcome({ me, hold, skip }: { me: Me | null; hold: boolean; skip: boole
         <div className="grab" />
         {n > 0 ? (
           <>
-            <h3 className="hand">Your first {n === 1 ? 'lesson is' : `${n} lessons are`} on us</h3>
-            <p className="muted">Ask about anything and Chalk builds a lesson just for you. Each new lesson uses one. Lessons already in the library are always free to watch.</p>
+            <h3 className="hand">{perDay(daily)}</h3>
+            <p className="muted">Ask about anything and Chalk builds a lesson just for you. You get {daily === 1 ? 'one free new lesson' : `${daily} free new lessons`} every day, and they refill at midnight. Lessons already in the library are always free to watch.</p>
           </>
         ) : (
           <>
             <h3 className="hand">Welcome to Chalk</h3>
-            <p className="muted">The free lessons on this device were already used by another account. Library lessons are always free to watch, and a pass gives you unlimited lessons made just for you.</p>
+            <p className="muted">{daily > 0 ? `This phone's free lessons for today were already used. You get ${perDay(daily)}, and they refill ${refillIn()}. ` : ''}Library lessons are always free to watch, and a pass gives you unlimited lessons made just for you.</p>
           </>
         )}
         <div className="row"><button className="btn pri" onClick={close}>Got it</button></div>
