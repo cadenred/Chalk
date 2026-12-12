@@ -18,6 +18,10 @@ export const env = {
   geminiKey: e('GEMINI_API_KEY'),
   geminiModel: e('CHALK_GEMINI_MODEL') || 'gemini-3.8-flash',
   paystackSecret: e('PAYSTACK_SECRET_KEY'),
+  // Owner numbers never hit a limit. Comma-separated, any format (0509..., +233509...).
+  ownerPhones: e('OWNER_PHONES').split(',').map((s) => s.replace(/\D/g, '').replace(/^0/, '233')).filter(Boolean),
+  // If set, an owner number can only be registered with this password (stops someone else claiming it first).
+  ownerPassword: e('OWNER_PASSWORD'),
   siteUrl: e('NEXT_PUBLIC_SITE_URL') || 'http://localhost:3000',
   fakeAi: e('CHALK_FAKE_AI') === '1',
   freeLessons: parseInt(e('CHALK_FREE_LESSONS') || '2', 10),

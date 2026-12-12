@@ -5,7 +5,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ClientConfig } from '../types';
 import { setServerTts, initSpeech } from '../player/voice';
 
-export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; freeLessons: number | null; credits: number | null }
+export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; freeLessons: number | null; credits: number | null; unlimited?: boolean }
 export interface ResumeItem { id: string; title: string; step: number; at?: string }
 
 interface AppCtx {
@@ -82,7 +82,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={value}>
       {children}
+      <Welcome me={me} />
       <div className={'toast' + (toastOn ? ' on' : '')} role="status" aria-live="polite">{toastMsg}</div>
     </Ctx.Provider>
+  );
+}
+
+/** One-time sheet after a new account is made: how many lessons they start with. */
+function Welcome({ me }: { me: Me | null }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (me?.signedIn && !me.unlimited && localStorage.getItem('chalk_welcome') === '1') setOn(true);
+    if (me?.unlimited) localStorage.removeItem('chalk_welcome');
+  }, [me]);
+  if (!on || !me) return null;
+  const n = me.freeLessons ?? 0;
+  const close = () => { localStorage.removeItem('chalk_welcome'); setOn(false); };
+  return (
+    <>
+      <div className="scrim" onClick={close} />
+      <div className="sheet" role="dialog" aria-label="Your lessons">
+        <div className="grab" />
+        <h3 className="hand">You have {n} new lesson{n === 1 ? '' : 's'}</h3>
+        <p className="muted">Each new question you ask becomes a lesson and uses one. Lessons already in the library are yours to watch any time, as often as you like.</p>
+        <div className="row"><button className="btn pri" onClick={close}>Got it</button></div>
+      </div>
+    </>
   );
 }

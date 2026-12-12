@@ -153,6 +153,7 @@ g[data-id] { transition: opacity .45s; }
 .handle:active { cursor: grabbing; }
 .grab { width: 36px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); margin: 4px auto 14px; }
 .sheet h3 { margin: 0 0 6px; font-size: 18px; }
+.sheet h3.hand { font-family: var(--hand); font-size: 30px; font-weight: 700; line-height: 1.1; }
 .ol-ch { margin: 16px 0 4px; font-size: 13px; color: var(--dim); }
 .ol-st { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 12px; border-radius: 18px; }
 .ol-st.cur { background: var(--panel2); }

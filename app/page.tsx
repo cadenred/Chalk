@@ -97,7 +97,7 @@ function Home() {
   }
 
   const has = !!q.trim();
-  const left = me?.freeLessons ?? 0, credits = me?.credits ?? 0;
+  const left = me?.unlimited ? Infinity : me?.freeLessons ?? 0, credits = me?.credits ?? 0;
   return (
     <main className="screen home">
       <Menu />
@@ -125,7 +125,7 @@ function Home() {
             <div className="grab" />
             <h3>&ldquo;{sheet.text}&rdquo;</h3>
             <p className="muted">
-              {left > 0 ? `Uses 1 of your ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} credits.` : "You're out of lessons. Top up to start this one."}
+              {me?.unlimited ? 'Unlimited on your account.' : left > 0 ? `Uses 1 of your ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} credits.` : "You're out of lessons. Top up to start this one."}
             </p>
             <div className="row">
               <button className="btn" onClick={() => setSheet(null)}>Cancel</button>

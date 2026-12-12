@@ -24,7 +24,7 @@ function Credits() {
   const packs = config?.packs || [];
   const p = packs[pack];
   const free = me?.freeLessons ?? 0, credits = me?.credits ?? 0;
-  const bal = me?.local ? 'Unlimited (local mode)' : (free ? `${free} free lesson${free > 1 ? 's' : ''}` : 'No free lessons') + (credits ? ` · ${credits} credits` : '');
+  const bal = me?.local ? 'Unlimited (local mode)' : me?.unlimited ? 'Unlimited' : (free ? `${free} free lesson${free > 1 ? 's' : ''}` : 'No free lessons') + (credits ? ` · ${credits} credits` : '');
 
   function watch(reference: string) {
     const t0 = Date.now();

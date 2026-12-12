@@ -2,46 +2,38 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
 import { useApp } from '@/lib/client/app';
+import { loginEmail, toE164 } from '@/lib/phone';
 
-/** Phone number + SMS code (Supabase phone OTP). */
+/** Phone number + password. New numbers get an account on first sign-in. No SMS. */
 function Login() {
   const { config, supabase, refreshMe } = useApp();
   const router = useRouter();
   const next = useSearchParams().get('next') || '/';
   const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
-  const [sent, setSent] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const e164 = (s: string) => {
-    let d = s.replace(/\D/g, '');
-    if (d.startsWith('0')) d = '233' + d.slice(1);
-    if (d.length === 9) d = '233' + d;
-    return d.length >= 11 ? '+' + d : null;
-  };
-
-  async function send(e: React.FormEvent) {
+  async function go(e: React.FormEvent) {
     e.preventDefault();
     const sb = supabase();
     if (!sb) { setErr('Sign-in is not set up on this server yet.'); return; }
-    const p = e164(phone);
+    const p = toE164(phone);
     if (!p) { setErr('Enter your phone number, e.g. 024 123 4567.'); return; }
+    if (password.length < 6) { setErr('Use a password of at least 6 characters.'); return; }
     setBusy(true); setErr('');
-    const { error } = await sb.auth.signInWithOtp({ phone: p });
-    setBusy(false);
-    if (error) { setErr(error.message); return; }
-    setSent(p);
-  }
-
-  async function verify(e: React.FormEvent) {
-    e.preventDefault();
-    const sb = supabase();
-    if (!sb || !sent) return;
-    setBusy(true); setErr('');
-    const { error } = await sb.auth.verifyOtp({ phone: sent, token: code.trim(), type: 'sms' });
-    setBusy(false);
-    if (error) { setErr(error.message); return; }
+    const email = loginEmail(p);
+    let { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      // Not signed up yet? Make the account, then sign in.
+      const r = await fetch('/api/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ phone: p, password }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setBusy(false); setErr(j.error || 'Could not sign in.'); return; }
+      if (j.exists) { setBusy(false); setErr('Wrong password for this number.'); return; }
+      localStorage.setItem('chalk_welcome', '1');
+      ({ error } = await sb.auth.signInWithPassword({ email, password }));
+      if (error) { setBusy(false); setErr(error.message); return; }
+    }
     await refreshMe();
     router.replace(next.startsWith('/') ? next : '/');
   }
@@ -59,19 +51,11 @@ function Login() {
   return (
     <main className="login">
       <div className="mark">chalk</div>
-      {!sent ? (
-        <form onSubmit={send}>
-          <input className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="Phone number" aria-label="Phone number" autoFocus />
-          <button className="btn pri" style={{ width: '100%', marginTop: 12, height: 50 }} disabled={busy}>{busy ? 'Sending…' : 'Send code'}</button>
-        </form>
-      ) : (
-        <form onSubmit={verify}>
-          <p className="muted" style={{ margin: '0 4px 10px' }}>Code sent to {sent}</p>
-          <input className="inp" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit code" aria-label="Code" autoFocus />
-          <button className="btn pri" style={{ width: '100%', marginTop: 12, height: 50 }} disabled={busy || code.trim().length < 6}>{busy ? 'Checking…' : 'Sign in'}</button>
-          <button type="button" className="btn" style={{ width: '100%', marginTop: 10 }} onClick={() => { setSent(null); setCode(''); }}>Use another number</button>
-        </form>
-      )}
+      <form onSubmit={go}>
+        <input className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="Phone number" aria-label="Phone number" autoFocus />
+        <input className="inp" style={{ marginTop: 10 }} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="Password" aria-label="Password" />
+        <button className="btn pri" style={{ width: '100%', marginTop: 12, height: 50 }} disabled={busy}>{busy ? 'One moment…' : 'Continue'}</button>
+      </form>
       <p className="err" aria-live="polite">{err}</p>
     </main>
   );

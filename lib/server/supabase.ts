@@ -26,7 +26,13 @@ export async function userClient() {
   });
 }
 
-export interface SessionUser { id: string; phone: string | null }
+export interface SessionUser { id: string; phone: string | null; owner: boolean }
+
+/** True if this E.164 number is in OWNER_PHONES. */
+export function isOwnerPhone(phone: string | null | undefined) {
+  const d = (phone || '').replace(/\D/g, '');
+  return !!d && env.ownerPhones.includes(d);
+}
 
 /** The signed-in user, or null. In local mode there are no accounts. */
 export async function currentUser(): Promise<SessionUser | null> {
@@ -34,7 +40,10 @@ export async function currentUser(): Promise<SessionUser | null> {
   try {
     const sb = await userClient();
     const { data } = await sb.auth.getUser();
-    return data.user ? { id: data.user.id, phone: data.user.phone ?? null } : null;
+    if (!data.user) return null;
+    // app_metadata is only writable with the secret key, so users can't change their own phone (or owner status).
+    const phone = (data.user.app_metadata?.phone as string | undefined) ?? data.user.phone ?? null;
+    return { id: data.user.id, phone, owner: isOwnerPhone(phone) };
   } catch {
     return null;
   }

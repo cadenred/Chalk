@@ -9,5 +9,5 @@ export async function GET() {
   const u = await currentUser();
   if (!u) return json({ signedIn: false, freeLessons: env.freeLessons, credits: 0 });
   const { data } = await admin().from('profiles').select('phone,free_lessons,credits').eq('id', u.id).maybeSingle();
-  return json({ signedIn: true, phone: data?.phone ?? u.phone, freeLessons: data?.free_lessons ?? 0, credits: data?.credits ?? 0 });
+  return json({ signedIn: true, phone: data?.phone ?? u.phone, freeLessons: data?.free_lessons ?? 0, credits: data?.credits ?? 0, unlimited: u.owner });
 }

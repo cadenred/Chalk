@@ -39,6 +39,7 @@ export async function POST(req: Request) {
   }
   const user = await currentUser();
   if (!user) return fail(401, 'Sign in to start a new lesson.');
+  if (user.owner) return json({ id: await store.createLesson(query, user.id, null) });
   const { data: charge, error } = await admin().rpc('spend_lesson', { p_user: user.id });
   if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }
   if (!charge) return fail(402, "You're out of lessons. Top up to start this one.");

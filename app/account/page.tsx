@@ -31,10 +31,11 @@ export default function Account() {
           <span className="av ic"><Icon name="user" /></span>
           <div>
             <b>{local ? 'This device' : me?.signedIn ? 'Your phone' : 'Not signed in'}</b>
-            <span>{local ? 'Local mode: no accounts or payments' : me?.signedIn ? mask(me.phone) : 'Sign in with your phone number'}</span>
+            <span>{local ? 'Local mode: no accounts or payments' : me?.signedIn ? mask(me.phone ?? null) : 'Sign in with your phone number'}</span>
           </div>
         </div>
-        {!local && me?.signedIn && (
+        {!local && me?.signedIn && me.unlimited && <p className="muted" style={{ margin: '14px 4px 0' }}>Unlimited lessons and questions.</p>}
+        {!local && me?.signedIn && !me.unlimited && (
           <div className="nums">
             <div><b>{me.freeLessons ?? 0}</b><span>free lessons</span></div>
             <div><b>{me.credits ?? 0}</b><span>credits</span></div>
