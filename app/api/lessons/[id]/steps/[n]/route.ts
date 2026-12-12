@@ -46,8 +46,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const existing = await store.getStep(lesson.id, idx);
   if (existing?.status === 'ready' && existing.data) return ndjson(async (emit) => sendStored(emit, existing.data));
-  if (lesson.status === 'failed') return fail(410, 'This lesson could not be written.', 'failed');
   if (!isOwner) return fail(404, 'This step is not ready yet.');
+  if (lesson.status === 'failed') {
+    // the owner can try again (step 1 failing marks the whole lesson failed and refunds it)
+    if (idx !== 0) return fail(410, 'This lesson could not be written.', 'failed');
+    await store.updateLesson(lesson.id, { status: 'generating' });
+  }
   // steps are written in order: step n needs the outline from step 0
   if (idx > 0 && !lesson.outline) return fail(409, 'Step 1 is still being written.');
 
@@ -59,6 +63,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (claim === 'busy') {
     // another request is writing it (e.g. the prefetch); wait for it
     return ndjson(async (emit, signal) => {
+      emit({ type: 'stage', stage: 'step' });
       for (let t = 0; t < 75 && !signal.aborted; t++) {
         await sleep(1500);
         const row = await store.getStep(lesson.id, idx);
@@ -73,6 +78,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
 
   return ndjson(async (emit, signal) => {
+    emit({ type: 'stage', stage: idx === 0 && !lesson.outline ? 'read' : 'step' });
     try {
       await runStep(lesson as LessonRow, idx, emit, signal);
       emit({ type: 'end' });
@@ -85,7 +91,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
         }
       }
       if (e instanceof GenError) { emit({ type: 'error', message: e.message, code: e.code }); return; }
-      throw e;
+      console.error(`[chalk] step ${idx + 1} of ${lesson.id} failed`, e);
+      emit({ type: 'error', message: (e instanceof Error ? e.message : String(e)).slice(0, 240), code: 'gen' });
     }
   }, req);
 }
