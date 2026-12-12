@@ -24,7 +24,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   if (body instanceof Response) return body;
   const question = body.question;
   if (!question) return fail(400, "I didn't catch a question.");
-  if (!aiOn) return fail(503, 'Questions need the AI key.', 'no_ai');
+  if (!aiOn) return fail(503, 'Questions aren’t available right now.', 'no_ai');
   const idx = body.step;
   const ctx = await lessonContext(id, idx);
   if (!ctx) return fail(404, 'Step not found.');

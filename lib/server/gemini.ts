@@ -25,16 +25,25 @@ function retryDelay(text: string) {
   return m ? parseFloat(m[1]) : null;
 }
 
+/** The AI service is out of quota or overloaded. The message is for logs and Admin only; users see a plain "busy" note. */
+export class BusyError extends Error {
+  busy = true;
+  constructor(message: string) { super(message); this.name = 'BusyError'; }
+}
+
 async function call(path: string, body: Record<string, unknown>, signal?: AbortSignal) {
   const go = async (b: Record<string, unknown>) => {
-    // The free tier allows only a few requests a minute, and two steps are often written at once:
-    // wait and try again on rate limits and brief outages instead of failing the step.
+    // Fail fast: a used-up daily quota never retries, and a per-minute limit or a brief outage
+    // gets one short retry, so the learner hears back in seconds instead of waiting on long retry loops.
     for (let attempt = 0; ; attempt++) {
       const r = await fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal });
-      if (![429, 500, 503].includes(r.status) || attempt >= 3 || signal?.aborted) return r;
-      const t = await r.text();
-      const wait = Math.min(30, retryDelay(t) ?? (attempt + 1) * 4);
-      console.warn(`[chalk] gemini ${r.status}, retrying in ${wait}s`);
+      if (![429, 500, 503].includes(r.status) || attempt >= 1 || signal?.aborted) return r;
+      const t = await r.clone().text();
+      if (r.status === 429 && /per.?day|daily/i.test(t)) return r;
+      const asked = retryDelay(t);
+      if (asked !== null && asked > 6) return r;
+      const wait = Math.min(6, asked ?? 2);
+      console.warn(`[chalk] gemini ${r.status}, retrying once in ${wait}s`);
       await sleep(wait * 1000, signal);
     }
   };
@@ -50,7 +59,8 @@ async function call(path: string, body: Record<string, unknown>, signal?: AbortS
   }
   if (!res.ok) {
     const t = await res.text();
-    if (res.status === 429) throw new Error(/per.?day|daily/i.test(t) ? "Gemini's free daily limit is used up. It resets at midnight Pacific time." : 'Gemini is rate-limiting requests (free tier). Wait a minute and try again.');
+    if (res.status === 429) throw new BusyError(/per.?day|daily/i.test(t) ? 'Gemini 429: free daily quota used up (resets at midnight Pacific time).' : 'Gemini 429: per-minute rate limit.');
+    if (res.status === 503 || res.status === 500) throw new BusyError(`Gemini ${res.status}: ${t.slice(0, 200)}`);
     throw new Error(`Gemini ${res.status}: ${t.slice(0, 300)}`);
   }
   return res;

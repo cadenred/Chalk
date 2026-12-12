@@ -119,7 +119,7 @@ export default function Account() {
           <div className="sheet" role="dialog" aria-label="Delete account">
             <div className="grab" />
             <h3 className="hand">Delete your account?</h3>
-            <p className="muted">This removes your sign-in, your progress, your questions and any lessons or days left on your plan. It can&rsquo;t be undone. Lessons you added to the library stay there for others, without your name.</p>
+            <p className="muted">This removes your sign-in, your progress, your questions and any time left on your pass. It can&rsquo;t be undone. Lessons you added to the library stay there for others, without your name. Payment records are kept for accounting, without your name, email or number. A new account on this phone shares the same daily free lessons.</p>
             <label className="field"><input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm" autoCapitalize="characters" autoComplete="off" /></label>
             {delErr && <p className="muted" aria-live="polite">{delErr}</p>}
             <div className="row">

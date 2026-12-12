@@ -57,7 +57,7 @@ function Home() {
     text = text.trim();
     if (!text) { ta.current?.focus(); return; }
     if (isAboutApp(text)) { router.push('/l/about'); return; }
-    if (config && !config.ai) { toast('New lessons need the AI key. The library and demo still work.'); return; }
+    if (config && !config.ai) { toast('New lessons aren’t available right now. The library still works.'); return; }
     if (config?.mode === 'full') {
       const m = me ?? (await refreshMe());
       if (!m?.signedIn) { setSignIn(text); return; } // sign in right here, then carry on with this question
@@ -197,7 +197,7 @@ function Home() {
             <div className="grab" />
             <h3 className="hand">Sign in to start this lesson</h3>
             <p className="muted">&ldquo;{signIn}&rdquo;</p>
-            <p className="muted">It&rsquo;s free with your Google account, and you get free lessons every day. We only use your name and email.</p>
+            <p className="muted">It&rsquo;s free with your Google account, and you get free lessons every day. Chalk keeps your Google name, email and photo for your account.</p>
             <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 14 }} onClick={() => google(signIn)} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
           </div>
         </>

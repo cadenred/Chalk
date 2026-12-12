@@ -199,6 +199,8 @@ export interface LessonMeta {
   durationS?: number;
   createdAt?: string;
   isOwner?: boolean;
+  /** Kept out of the public library (sensitive topic, or hidden by the owner). */
+  hidden?: boolean;
   /** Static demo lessons carry their steps and tap explanations inline. */
   demo?: boolean;
 }
@@ -223,6 +225,8 @@ export interface ClientConfig {
   help?: boolean;
   /** Most new lessons a pass holder can make per day (CHALK_FAIR_USE_DAY), shown on every pass. */
   fairUseDay?: number;
+  /** Questions per lesson (CHALK_ASKS_PER_LESSON); 4x on a pass. */
+  asksPerLesson?: number;
   paystackPublicKey?: string;
   /** Free lessons a new account starts with. */
   signupFree?: number;

@@ -33,7 +33,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   const label = ctx.refs[ref] || body.label || ref;
   const cached = await store.getAside(id, idx, 'explain', ref);
   if (cached?.length) return ndjson(async (emit) => { cached.forEach((s) => emit({ type: 'seg', ...s })); emit({ type: 'end' }); });
-  if (!aiOn) return fail(503, 'Explanations need the AI key.', 'no_ai');
+  if (!aiOn) return fail(503, 'Explanations aren’t available right now.', 'no_ai');
   // A new explanation costs an AI call: signed-in people only (full mode), rate limited.
   const user = mode === 'full' ? await currentUser() : null;
   if (mode === 'full' && !user) return fail(401, 'Sign in to ask about this part.');

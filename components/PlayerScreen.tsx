@@ -122,7 +122,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
     const p = P();
     if (!p || holding.current) return;
     if (config?.mode === 'full' && !me?.signedIn) { toast('Sign in to ask questions.'); return; }
-    if (config && !config.ai) { toast('Questions need the AI key.'); return; }
+    if (config && !config.ai) { toast('Questions aren’t available right now.'); return; }
     if (!p.holdForQuestion()) { toast('You can ask once the first step starts'); return; }
     holding.current = true;
     const l = startListening(!!config?.stt, (t) => setListen((s) => (s ? { ...s, text: t } : s)));
@@ -158,7 +158,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
     const p = P();
     if (!p || holding.current) return;
     if (config?.mode === 'full' && !me?.signedIn) { toast('Sign in to ask questions.'); return; }
-    if (config && !config.ai) { toast('Questions need the AI key.'); return; }
+    if (config && !config.ai) { toast('Questions aren’t available right now.'); return; }
     if (!p.holdForQuestion()) { toast('You can ask once the first step starts'); return; }
     setListen({ text: '', label: 'Type your question', typed: true });
   }, [config, me, toast]);
@@ -352,7 +352,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
               {!needStart && card?.kind === 'end' && (
                 <>
                   <h3>That&rsquo;s the lesson</h3>
-                  {card.live && <p>It&rsquo;s saved to the library, so the next person who asks gets it instantly.</p>}
+                  {card.live && <p>{meta?.hidden ? 'This topic stays private, so it isn\u2019t added to the public library.' : 'It\u2019s saved to the library, so anyone who asks the same thing can watch it free.'}</p>}
                   <div className="row">
                     <button className="btn" onClick={share}>Share</button>
                     <button className="btn" onClick={() => P()?.jump(0)}>Watch again</button>

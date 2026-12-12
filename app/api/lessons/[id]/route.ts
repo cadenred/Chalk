@@ -34,7 +34,7 @@ async function load(id: string) {
   if (!user?.owner && !(isOwner && l.status !== 'complete')) store.addPlay(l.id).catch(() => {});
   const meta: LessonMeta = {
     id: l.id, slug: l.slug ?? undefined, title: l.title || l.query, query: l.query, subject: l.subject ?? undefined, status: l.status,
-    outline: l.outline, stepCount: l.step_count ?? 0, durationS: l.duration_s ?? undefined, createdAt: l.created_at, isOwner,
+    outline: l.outline, stepCount: l.step_count ?? 0, durationS: l.duration_s ?? undefined, createdAt: l.created_at, isOwner, hidden: !!l.hidden,
   };
   return json(meta);
 }

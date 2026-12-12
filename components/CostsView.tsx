@@ -49,7 +49,7 @@ export function CostsView() {
               <li key={k}><span>{k} · {v.calls} calls</span><span>{money(v.usd)} · {n0(v.input + v.cached)} in · {n0(v.output + v.thinking)} out{v.tts ? ` · ${n0(v.tts)} chars` : ''}</span></li>
             ))}
           </ul>
-          {!c.geminiPriced && <p className="muted" style={{ margin: '14px 20px 40px' }}>Gemini calls count as $0 on the free tier.</p>}
+          {!c.geminiPriced && <p className="muted" style={{ margin: '14px 20px 40px' }}>AI calls on the free tier count as $0.</p>}
         </>
       )}
     </>

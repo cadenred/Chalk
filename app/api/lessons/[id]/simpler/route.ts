@@ -27,7 +27,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   if (!ctx) return fail(404, 'Step not found.');
   const cached = ctx.step.simpler?.length ? ctx.step.simpler : await store.getAside(id, idx, 'simpler', '');
   if (cached?.length) return ndjson(async (emit) => { cached.forEach((s) => emit({ type: 'seg', ...s })); emit({ type: 'end' }); });
-  if (!aiOn) return fail(503, 'A simpler version needs the AI key.', 'no_ai');
+  if (!aiOn) return fail(503, 'A simpler version isn’t available right now.', 'no_ai');
   // A new version costs an AI call: signed-in people only (full mode), rate limited.
   const user = mode === 'full' ? await currentUser() : null;
   if (mode === 'full' && !user) return fail(401, 'Sign in for a simpler version.');

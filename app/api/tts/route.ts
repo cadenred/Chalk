@@ -19,7 +19,7 @@ for (const l of [DEMO, ABOUT]) {
 
 /** Voice one sentence on demand (the bundled lessons, and a fallback when a step's audio is missing). Each sentence is paid for once. */
 export async function POST(req: Request) {
-  if (!env.googleKey) return fail(503, 'No voice key.', 'no_tts');
+  if (!env.googleKey) return fail(503, 'Voice isn\u2019t available right now.', 'no_tts');
   const body = await parseBody(req, TtsBody, 'No text.');
   if (body instanceof Response) return body;
   const text = body.text;

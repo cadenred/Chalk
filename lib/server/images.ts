@@ -24,7 +24,7 @@ async function wikimedia(q: string): Promise<FoundImage[]> {
     action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6', gsrlimit: '10',
     gsrsearch: `${q} filetype:bitmap|drawing`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '960', // 960 is one of Wikimedia's standard thumbnail sizes (others get resized or throttled)
   }).forEach(([k, v]) => u.searchParams.set(k, v));
-  const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
+  const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(3500) });
   if (!res.ok) return [];
   const j = (await res.json()) as { query?: { pages?: Record<string, { index?: number; title: string; imageinfo?: { thumburl?: string; thumbwidth?: number; thumbheight?: number; mime: string; descriptionurl: string; extmetadata?: Record<string, { value: string }> }[] }> } };
   const pages = Object.values(j.query?.pages || {}).sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
@@ -51,7 +51,7 @@ async function openverse(q: string): Promise<FoundImage[]> {
   u.searchParams.set('q', q);
   u.searchParams.set('page_size', '10');
   u.searchParams.set('mature', 'false');
-  const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(6000) });
+  const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(3500) });
   if (!res.ok) return [];
   const j = (await res.json()) as { results?: { url: string; title?: string; thumbnail?: string; width?: number; height?: number; creator?: string; license: string; license_version?: string; foreign_landing_url: string; provider?: string }[] };
   return (j.results || []).filter((r) => r.width && r.height).map((r) => {
@@ -81,13 +81,22 @@ export async function findImages(q: string): Promise<FoundImage[]> {
   const words = q.trim().split(/\s+/);
   if (words.length > 3) tries.push(words.slice(0, 3).join(' '));
   if (words.length > 2) tries.push(words.slice(0, 2).join(' '));
-  for (const t of tries) {
-    try {
-      const w = safe(await wikimedia(t));
-      if (w.length) return w;
-    } catch (e) { console.error('[chalk] wikimedia', e); }
+  // All searches run at once (each capped at 3.5 s); the first try that finds something wins, in order.
+  const run = (f: () => Promise<FoundImage[]>, tag: string) => f().then(safe).catch((e) => { console.error(`[chalk] ${tag}`, e?.name === 'TimeoutError' ? 'timed out' : e); return [] as FoundImage[]; });
+  const all = [...tries.map((t) => run(() => wikimedia(t), 'wikimedia')), run(() => openverse(q), 'openverse')];
+  for (const pr of all) {
+    const r = await pr;
+    if (r.length) return r;
   }
-  try { return safe(await openverse(q)); } catch (e) { console.error('[chalk] openverse', e); return []; }
+  return [];
+}
+
+/** Resolve with the promise, or with the fallback after ms milliseconds, whichever comes first. */
+function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((res) => {
+    const t = setTimeout(() => res(fallback), ms);
+    p.then((v) => { clearTimeout(t); res(v); }, () => { clearTimeout(t); res(fallback); });
+  });
 }
 
 interface PartReq { id: string; label: string; box?: number[] }
@@ -145,13 +154,23 @@ async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean;
 
 /** Resolve an image spec from the model into a board image with tappable regions. */
 export async function resolveImage(spec: { id: string; ref?: string; query: string; x: number; y: number; w: number; h: number; parts: PartReq[] }): Promise<ImageEl | null> {
+  const t0 = Date.now();
   const cands = await findImages(spec.query);
+  const tFound = Date.now() - t0;
   // prefer pictures whose shape suits the space they'll fill
   const want = spec.w / spec.h;
   const ranked = cands.slice(0, 6).map((c, i) => ({ c, score: i + Math.abs(Math.log((c.width / c.height) / want)) * 2.5 })).sort((a, b) => a.score - b.score).map((r) => r.c);
-  for (const img of ranked.slice(0, 3)) {
-    let located: Awaited<ReturnType<typeof locate>>;
-    try { located = await locate(img, spec.parts); } catch (e) { console.error('[chalk] locate', e); located = { ok: true, boxes: {} }; }
+  // The lesson waits for this picture, so locating its parts gets one try with a hard time limit.
+  // If that runs out, the picture still shows, just without tappable parts.
+  let first = true;
+  for (const img of ranked.slice(0, 2)) {
+    let located: Awaited<ReturnType<typeof locate>> = { ok: true, boxes: {} };
+    if (first && spec.parts.length) {
+      const tl = Date.now();
+      located = await within(locate(img, spec.parts).catch((e) => { console.error('[chalk] locate', e); return { ok: true, boxes: {} }; }), 4500, { ok: true, boxes: {} });
+      console.log(`[chalk] timing image "${spec.query.slice(0, 40)}" search=${tFound}ms locate=${Date.now() - tl}ms found=${cands.length} parts=${Object.keys(located.boxes).length}/${spec.parts.length}`);
+    }
+    first = false;
     if (!located.ok) continue;
     // fit the image into the box (contain), then map pixel boxes to board coordinates
     const s = Math.min(spec.w / img.width, spec.h / img.height);
@@ -169,5 +188,6 @@ export async function resolveImage(spec: { id: string; ref?: string; query: stri
     }
     return { type: 'image', id: spec.id, ref: spec.ref ?? spec.id, x: Math.round(ox), y: Math.round(oy), w: Math.round(iw), h: Math.round(ih), url: img.url, credit: img.credit, sourceUrl: img.sourceUrl, source: img.source, regions };
   }
+  console.log(`[chalk] timing image "${spec.query.slice(0, 40)}" search=${tFound}ms found=${cands.length} none used`);
   return null;
 }

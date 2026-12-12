@@ -118,6 +118,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
     step.title = m.title;
   }
   const ids = new Set<string>();
+  const tStart = Date.now();
   const prev = idx > 0 ? (await store.allSteps(lesson.id)).filter((s) => s.index < idx) : [];
   prev.forEach((s) => s.elements.forEach((e) => ids.add(e.id)));
   const q = new Ordered(emit);
@@ -163,6 +164,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
         step.segs.push(seg);
         const voiced = voiceSeg(seg, saveAudio(k, seg.say)).then((audio) => {
           if (audio) seg.audio = audio;
+          if (k === 0) console.log(`[chalk] timing step ${idx} first-seg-ready=${Date.now() - tStart}ms`);
           return [{ type: 'seg', ...seg } as Line];
         });
         q.push(voiced);
@@ -192,7 +194,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
   const splitter = new JsonObjects(onObj);
   let wrote = false;
   const onText = (d: string) => {
-    if (!wrote) { wrote = true; if (idx === 0 && !outline) emit({ type: 'stage', stage: 'plan' }); }
+    if (!wrote) { wrote = true; console.log(`[chalk] timing step ${idx} first-text=${Date.now() - tStart}ms`); if (idx === 0 && !outline) emit({ type: 'stage', stage: 'plan' }); }
     splitter.push(d);
   };
   if (env.fakeAi) {
@@ -213,7 +215,9 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
     });
   }
   splitter.flush();
+  console.log(`[chalk] timing step ${idx} model-done=${Date.now() - tStart}ms`);
   await q.done();
+  console.log(`[chalk] timing step ${idx} all-sent=${Date.now() - tStart}ms`);
   if (failed) throw new GenError(failed, 'refused');
   if (!step.segs.length) throw new GenError('The lesson step came back empty.', 'empty');
   if (!outline) throw new GenError('The lesson outline was missing.', 'empty');

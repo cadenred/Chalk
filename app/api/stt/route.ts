@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** Push-to-talk audio (raw request body, WebM or Ogg Opus) to text. */
 export async function POST(req: Request) {
-  if (!env.googleKey) return fail(503, 'No speech key.', 'no_stt');
+  if (!env.googleKey) return fail(503, 'Voice input isn\u2019t available right now. Type instead.', 'no_stt');
   const user = mode === 'full' ? await currentUser() : null;
   if (mode === 'full' && !user) return fail(401, 'Sign in to ask questions.');
   const limited = await rateLimit(req, 'stt', LIMITS.stt, user?.id);

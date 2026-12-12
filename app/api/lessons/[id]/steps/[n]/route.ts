@@ -125,8 +125,13 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
       if (e instanceof GenError) { emit({ type: 'error', message: e.message, code: e.code }); return; }
       console.error(`[chalk] step ${idx + 1} of ${lesson.id} failed`, e);
       // The real reason helps you debug, but only owners see it; everyone else gets a plain message.
-      const detail = mode !== 'full' || user?.owner;
-      emit({ type: 'error', message: detail ? (e instanceof Error ? e.message : String(e)).slice(0, 240) : 'Something went wrong writing this step. Try again.', code: 'gen' });
+      // The real reason is saved on the lesson for Admin -> Library. The player never shows it (it can name
+      // the AI service), so everyone, the owner included, gets a plain message here.
+      const st = (e as { status?: number })?.status;
+      const busy = !!(e as { busy?: boolean })?.busy || st === 429 || st === 529;
+      const charged = idx === 0 && mode === 'full' && !!lesson.charge;
+      if (busy) emit({ type: 'error', message: `Chalk is very busy right now. Please try again in a little while.${charged ? ' This lesson wasn’t counted.' : ''}`, code: 'busy' });
+      else emit({ type: 'error', message: `Something went wrong writing this step. Try again.${charged ? ' This lesson wasn’t counted.' : ''}`, code: 'gen' });
     }
   }, req);
 }

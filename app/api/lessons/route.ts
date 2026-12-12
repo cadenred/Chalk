@@ -43,7 +43,7 @@ export async function POST(req: Request) {
   const verdict = await moderate(query);
   if (verdict === 'refuse') return fail(400, REFUSED_MSG, 'refused');
   const keepPrivate = async (id: string) => { if (verdict === 'private') await store.updateLesson(id, { hidden: true, hidden_reason: 'sensitive' }).catch((e) => console.error('[chalk] hide', e)); return id; };
-  if (!aiOn) return fail(503, 'New lessons need an AI key (ANTHROPIC_API_KEY or GEMINI_API_KEY), or CHALK_FAKE_AI=1 to test. The library and demo still work.', 'no_ai');
+  if (!aiOn) { console.error('[chalk] no AI key set: add ANTHROPIC_API_KEY or GEMINI_API_KEY, or CHALK_FAKE_AI=1 to test'); return fail(503, 'New lessons aren\u2019t available right now. The library still works.', 'no_ai'); }
   if (mode !== 'full') {
     const limited = await rateLimit(req, 'lesson', LIMITS.lesson);
     if (limited) return limited;

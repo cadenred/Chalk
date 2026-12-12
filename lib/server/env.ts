@@ -94,6 +94,7 @@ export function clientConfig(): ClientConfig {
     plans: PLANS,
     help: !!env.whatsappNumber,
     fairUseDay,
+    asksPerLesson: env.asksPerLesson,
     // Free new lessons per day (the field kept its old name).
     signupFree: env.freePerDay,
     paystackPublicKey: env.paystackPublic || undefined,

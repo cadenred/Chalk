@@ -67,7 +67,7 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
     q = q.trim();
     if (preview) { router.replace('/admin'); return; }
     if (q.length < 3) { setErr('Type or say what you want to understand.'); input.current?.focus(); return; }
-    if (config && !config.ai) { setErr('New lessons need the AI key. You can still watch the library.'); return; }
+    if (config && !config.ai) { setErr('New lessons aren’t available right now. You can still watch the library.'); return; }
     setBusy(true);
     setErr('');
     unlockAudio();
