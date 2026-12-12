@@ -29,6 +29,8 @@ export class BoardEngine {
   private notes = 0;
   private hiddenFo: SVGForeignObjectElement[] = [];
   private view = { x: 0, y: 0, w: BOARD_W, h: BOARD_H };
+  /** The resting view: grows when a step draws past the board's edges. */
+  private home = { x: 0, y: 0, w: BOARD_W, h: BOARD_H };
   private camAnim = 0;
   reduceMotion = false;
 
@@ -132,6 +134,7 @@ export class BoardEngine {
       }
       case 'text': {
         const t = this.mkText(e, g);
+        this.fitText(t, e);
         const b = t.getBBox();
         g.insertBefore(el('rect', { x: b.x - 6, y: b.y - 6, width: b.width + 12, height: b.height + 12, class: 'hitr' }), t);
         if (inst) { t.querySelectorAll('tspan').forEach((s) => ((s as SVGElement).style.transition = 'none')); t.classList.add('on'); }
@@ -158,6 +161,30 @@ export class BoardEngine {
     }
     this.drawn.add(id);
     this.autoDraw(inst);
+    this.fitHome(inst);
+  }
+
+  /** Long handwritten lines shrink to stay on the board. */
+  private fitText(t: SVGTextElement, e: TextEl) {
+    const b = t.getBBox();
+    const anchor = e.anchor || 'start';
+    const avail = anchor === 'end' ? e.x - 6 : anchor === 'middle' ? Math.min(e.x, BOARD_W - e.x) * 2 - 12 : BOARD_W - e.x - 6;
+    if (b.width > avail && avail > 40) t.setAttribute('font-size', String(((e.size || 20) * Math.max(0.55, avail / b.width)).toFixed(1)));
+  }
+
+  /** If anything sits past the board's edges, widen the resting view to include it. */
+  private fitHome(instant: boolean) {
+    let b: DOMRect;
+    try { b = this.main.getBBox(); } catch { return; }
+    if (!b.width && !b.height) return;
+    const pad = 8;
+    const x1 = Math.min(0, b.x - pad), y1 = Math.min(0, b.y - pad);
+    const x2 = Math.max(BOARD_W, b.x + b.width + pad), y2 = Math.max(BOARD_H, b.y + b.height + pad);
+    const h = this.home;
+    if (x1 >= h.x - 1 && y1 >= h.y - 1 && x2 <= h.x + h.w + 1 && y2 <= h.y + h.h + 1) return;
+    const atHome = Math.abs(this.view.w - h.w) < 1 && Math.abs(this.view.x - h.x) < 1 && Math.abs(this.view.y - h.y) < 1;
+    this.home = { x: Math.min(h.x, x1), y: Math.min(h.y, y1), w: Math.max(h.x + h.w, x2) - Math.min(h.x, x1), h: Math.max(h.y + h.h, y2) - Math.min(h.y, y1) };
+    if (atHome) { if (instant) { cancelAnimationFrame(this.camAnim); this.setView(this.home); } else this.animateView(this.home); }
   }
 
   private autoDraw(instant: boolean) {
@@ -182,6 +209,7 @@ export class BoardEngine {
   clear(instant = false) {
     this.hidePtr();
     this.closePanel(true);
+    this.home = { x: 0, y: 0, w: BOARD_W, h: BOARD_H };
     this.resetCamera(true);
     this.drawn.clear();
     [...this.main.children].forEach((g) => {
@@ -287,7 +315,8 @@ export class BoardEngine {
   }
   pointAt(ref: string) {
     const b = this.refBox(ref);
-    if (b) this.movePtr(b.x + b.width / 2, b.y + b.height / 2 + Math.min(b.height / 2, 8));
+    // tip just under the thing, so the arrow never covers its label
+    if (b) this.movePtr(Math.max(4, Math.min(this.home.x + this.home.w - 18, b.x + b.width / 2)), Math.min(this.home.y + this.home.h - 20, b.y + b.height + 3));
   }
   hidePtr() { this.ptr.classList.remove('on'); }
 
@@ -303,13 +332,14 @@ export class BoardEngine {
     const b = this.refBox(ref);
     if (!b) return;
     const z = Math.max(1, Math.min(3, zoom));
-    const w = BOARD_W / z, h = BOARD_H / z;
-    const x = Math.max(0, Math.min(BOARD_W - w, b.x + b.width / 2 - w / 2));
-    const y = Math.max(0, Math.min(BOARD_H - h, b.y + b.height / 2 - h / 2));
+    const H = this.home;
+    const w = H.w / z, h = H.h / z;
+    const x = Math.max(H.x, Math.min(H.x + H.w - w, b.x + b.width / 2 - w / 2));
+    const y = Math.max(H.y, Math.min(H.y + H.h - h, b.y + b.height / 2 - h / 2));
     this.animateView({ x, y, w, h });
   }
   resetCamera(instant = false) {
-    const home = { x: 0, y: 0, w: BOARD_W, h: BOARD_H };
+    const home = { ...this.home };
     if (instant) { cancelAnimationFrame(this.camAnim); this.setView(home); } else this.animateView(home);
   }
   private setView(v: typeof this.view) {
@@ -436,12 +466,38 @@ export class BoardEngine {
     return t;
   }
   private mkMath(x: number, y: number, w: number, h: number, tex: string, parent: Element, size = 16) {
-    const fo = el('foreignObject', { x, y, width: w, height: h }, parent);
+    w = Math.max(60, Math.min(w, BOARD_W - x - 6));
+    const fo = el('foreignObject', { x, y, width: w, height: Math.max(h, 400) }, parent);
     const d = document.createElement('div');
     d.className = 'mth';
     d.style.fontSize = size + 'px';
+    d.style.transformOrigin = '0 0';
+    d.style.width = 'max-content'; // so the reveal clip covers the whole equation, not just the box
     fo.appendChild(d);
-    try { katex.render(tex, d, { throwOnError: false, displayMode: false }); } catch { d.textContent = tex; }
+    const render = (t: string) => { try { katex.render(t, d, { throwOnError: false, displayMode: false }); } catch { d.textContent = t; } };
+    // Fit: shrink to the width; if that gets too small to read, break the line at each top-level "=".
+    // KaTeX fonts can arrive after the first render and widen it, so fit again once they load.
+    const fit = () => {
+      render(tex);
+      let nat = d.scrollWidth;
+      if (nat > w) {
+        const lines = splitAtEquals(tex);
+        if (w / nat < 0.7 && lines.length > 1) {
+          const rows = [lines[0] + '&' + lines[1], ...lines.slice(2).map((l) => '&' + l)];
+          render(`\\begin{aligned}${rows.join('\\\\')}\\end{aligned}`);
+          nat = d.scrollWidth;
+        }
+      }
+      const s = nat > w ? Math.max(0.5, w / nat) : 1;
+      d.style.transform = s < 1 ? `scale(${s.toFixed(3)})` : '';
+      // room for underbrace labels and anything else below the baseline
+      const need = Math.ceil(d.scrollHeight * s) + 6;
+      fo.setAttribute('height', String(Math.max(h, need)));
+    };
+    fit();
+    if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
+      document.fonts.ready.then(() => { if (fo.isConnected) { fit(); this.fitHome(true); } });
+    }
     return fo;
   }
   private mkImage(e: ImageEl, g: SVGGElement, instant: boolean) {
@@ -458,4 +514,19 @@ export class BoardEngine {
     }
     if (!instant) this.fadeIn(g);
   }
+}
+
+/** Split TeX at top-level "=" (not inside braces), keeping "=" at the start of each later line. */
+function splitAtEquals(tex: string): string[] {
+  const out: string[] = [];
+  let depth = 0, last = 0;
+  for (let i = 0; i < tex.length; i++) {
+    const c = tex[i];
+    if (c === '\\') { i++; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    else if (c === '=' && depth === 0 && i > 0) { out.push(tex.slice(last, i)); last = i; }
+  }
+  out.push(tex.slice(last));
+  return out.map((p) => p.trim()).filter(Boolean);
 }

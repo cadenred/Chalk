@@ -16,9 +16,27 @@ function thinking(effort?: string) {
   return { thinkingConfig: { thinkingLevel: effort === 'high' ? 'high' : 'low' } };
 }
 
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((r) => { const t = setTimeout(r, ms); signal?.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
+
+/** Seconds Gemini asks us to wait (RetryInfo.retryDelay like "17s"), if it says. */
+function retryDelay(text: string) {
+  const m = text.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
+  return m ? parseFloat(m[1]) : null;
+}
+
 async function call(path: string, body: Record<string, unknown>, signal?: AbortSignal) {
-  const go = (b: Record<string, unknown>) =>
-    fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal });
+  const go = async (b: Record<string, unknown>) => {
+    // The free tier allows only a few requests a minute, and two steps are often written at once:
+    // wait and try again on rate limits and brief outages instead of failing the step.
+    for (let attempt = 0; ; attempt++) {
+      const r = await fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal });
+      if (![429, 500, 503].includes(r.status) || attempt >= 3 || signal?.aborted) return r;
+      const t = await r.text();
+      const wait = Math.min(30, retryDelay(t) ?? (attempt + 1) * 4);
+      console.warn(`[chalk] gemini ${r.status}, retrying in ${wait}s`);
+      await sleep(wait * 1000, signal);
+    }
+  };
   let res = await go(body);
   // Some models don't take a thinking level; try once more without it.
   if (res.status === 400) {
@@ -31,13 +49,14 @@ async function call(path: string, body: Record<string, unknown>, signal?: AbortS
   }
   if (!res.ok) {
     const t = await res.text();
-    if (res.status === 429) throw new Error('Gemini free-tier limit reached. Wait a minute (or until tomorrow for the daily cap) and try again.');
+    if (res.status === 429) throw new Error(/per.?day|daily/i.test(t) ? "Gemini's free daily limit is used up. It resets at midnight Pacific time." : 'Gemini is rate-limiting requests (free tier). Wait a minute and try again.');
     throw new Error(`Gemini ${res.status}: ${t.slice(0, 300)}`);
   }
   return res;
 }
 
 function checkFinish(reason?: string) {
+  if (reason === 'MAX_TOKENS') console.warn('[chalk] gemini hit the output limit; the step may be cut short');
   if (reason && ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'].includes(reason)) throw new Error('The model declined this request.');
 }
 
@@ -63,7 +82,8 @@ export async function geminiStream(opts: {
       systemInstruction: { parts: [{ text: opts.system }] },
       contents,
       ...toolCfg,
-      generationConfig: { maxOutputTokens: opts.maxTokens ?? 16000, ...thinking(opts.effort) },
+      // thinking tokens count against this limit on Gemini, so leave plenty of room
+      generationConfig: { maxOutputTokens: Math.max(32000, (opts.maxTokens ?? 16000) * 2), ...thinking(opts.effort) },
     }, opts.signal);
     const parts: Part[] = [];
     const reader = res.body!.getReader();

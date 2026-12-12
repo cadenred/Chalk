@@ -3,7 +3,7 @@ import 'server-only';
  * the quick model, voiced and streamed segment by segment. */
 import { createHash } from 'crypto';
 import type { Line, Seg } from '../types';
-import { LineSplitter, parseJsonLine, streamWithTools } from './ai';
+import { JsonObjects, streamWithTools } from './ai';
 import { env } from './env';
 import { fakeAside } from './fake';
 import { cleanSeg } from './generate';
@@ -31,7 +31,7 @@ export async function generateAside(opts: { kind: string; label?: string; prompt
       opts.emit({ type: 'seg', ...seg });
     });
   };
-  const split = new LineSplitter((l) => { const o = parseJsonLine(l); if (o) onObj(o); });
+  const split = new JsonObjects(onObj);
   if (env.fakeAi) {
     split.push(fakeAside(opts.kind, opts.label || ''));
   } else {

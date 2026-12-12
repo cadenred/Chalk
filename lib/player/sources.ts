@@ -25,7 +25,24 @@ export class NetSource implements LessonSource {
     s = new LiveStep(i);
     this.steps.set(i, s);
     if (i >= this.stepCount) { s.complete = true; return s; }
-    const ls = s;
+    this.load(s, 0);
+    return s;
+  }
+
+  /** Throw away a failed step and write it again. */
+  refetch(i: number) {
+    const s = this.steps.get(i);
+    if (!s) return this.getStep(i);
+    s.reset();
+    s.emit();
+    this.load(s, 0);
+    return s;
+  }
+
+  /** Stream a step; quietly try again (twice, backing off) if it fails before anything arrives. */
+  private load(ls: LiveStep, attempt: number) {
+    const i = ls.step.index;
+    ls.quiet = attempt < 2;
     streamStep(`/api/lessons/${encodeURIComponent(this.id)}/steps/${i}`, ls, {
       onOutline: (o) => {
         this.outline = o;
@@ -33,17 +50,14 @@ export class NetSource implements LessonSource {
         this.outlineFns.forEach((f) => f(o));
       },
     }).then(() => {
-      // retry once on a dropped connection or a generation that is still running elsewhere
-      if (ls.error && (ls.errorCode === 'network' || ls.errorCode === 'cut' || ls.errorCode === '409') && !ls.step.segs.length) {
-        setTimeout(() => {
-          if (this.steps.get(i) !== ls) return;
-          this.steps.delete(i);
-          const again = this.getStep(i);
-          again.on(() => { Object.assign(ls, { step: again.step, complete: again.complete, error: again.error, errorCode: again.errorCode }); ls.emit(); });
-        }, 2500);
-      }
+      if (this.steps.get(i) !== ls || !ls.held) return;
+      console.warn(`[chalk] step ${i + 1} attempt ${attempt + 1} failed: ${ls.held.message}`);
+      const keepStage = ls.stage;
+      ls.reset();
+      ls.stage = keepStage;
+      ls.emit();
+      setTimeout(() => { if (this.steps.get(i) === ls) this.load(ls, attempt + 1); }, attempt === 0 ? 2000 : 6000);
     });
-    return s;
   }
   simpler(step: Step) {
     const out = new LiveSegs();

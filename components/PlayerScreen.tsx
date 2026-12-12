@@ -14,6 +14,32 @@ import { OutlineSheet } from './OutlineSheet';
 
 const sub = (s: string) => s.split(/_(\w+)/).map((p, i) => (i % 2 ? <sub key={i}>{p}</sub> : p));
 
+/** The waiting bubble: three breathing dots and one line saying what's being written. */
+function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
+  const [shown, setShown] = useState(t ?? null);
+  const [out, setOut] = useState(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (t) {
+      setShown(t); setOut(false); setSlow(false);
+      const h = setTimeout(() => setSlow(true), 12000);
+      return () => clearTimeout(h);
+    }
+    setOut(true);
+    const h = setTimeout(() => { setShown(null); setOut(false); }, 450);
+    return () => clearTimeout(h);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t?.key]);
+  if (!shown) return null;
+  const text = slow ? 'Taking longer than usual' : shown.text;
+  return (
+    <div className={'think' + (shown.low ? ' low' : '') + (out ? ' out' : '')} role="status" aria-live="polite">
+      <div className="bub"><i /><i /><i /></div>
+      <div className="ln" key={text}>{text}</div>
+    </div>
+  );
+}
+
 export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean; startAt: number }) {
   const { config, me, toast, saveResume } = useApp();
   const router = useRouter();
@@ -28,6 +54,11 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [listen, setListen] = useState<{ text: string; label: string; typed: boolean } | null>(null);
   const lis = useRef<Listening | null>(null);
+  const progRef = useRef<HTMLDivElement>(null);
+  const scrub = useRef<{ x0: number; moved: boolean } | null>(null);
+  const [scrubAt, setScrubAt] = useState<{ i: number; f: number } | null>(null);
+  const lastTap = useRef<{ t: number; side: number } | null>(null);
+  const [skipFx, setSkipFx] = useState<{ side: number; key: number } | null>(null);
   const holding = useRef(false);
 
   /* load lesson metadata */
@@ -116,6 +147,47 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
     }
   }, [toast]);
 
+  /** Keyboard button: pause and type a question instead of speaking it. */
+  const typeQ = useCallback(() => {
+    const p = P();
+    if (!p || holding.current) return;
+    if (config?.mode === 'full' && !me?.signedIn) { toast('Sign in to ask questions.'); return; }
+    if (config && !config.ai) { toast('Questions need the AI key.'); return; }
+    if (!p.holdForQuestion()) { toast('You can ask once the first step starts'); return; }
+    setListen({ text: '', label: 'Type your question', typed: true });
+  }, [config, me, toast]);
+  const cancelTyped = () => { setListen(null); P()?.releaseHold(true); };
+
+  /* ---------- progress bar: tap a step to jump, press and drag to scrub ---------- */
+  const posAt = (clientX: number) => {
+    const kids = [...(progRef.current?.children || [])] as HTMLElement[];
+    for (let k = 0; k < kids.length; k++) {
+      const r = kids[k].getBoundingClientRect();
+      if (clientX <= r.right + 2 || k === kids.length - 1) return { i: k, f: Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width))) };
+    }
+    return null;
+  };
+  const onProgDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!view || view.step < 0) return;
+    scrub.current = { x0: e.clientX, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onProgMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = scrub.current;
+    if (!s) return;
+    if (!s.moved && Math.abs(e.clientX - s.x0) > 6) s.moved = true;
+    if (s.moved) { const p = posAt(e.clientX); if (p && P()?.isWritten(p.i)) setScrubAt(p); }
+  };
+  const onProgUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = scrub.current, p = P();
+    scrub.current = null;
+    const at = scrubAt ?? posAt(e.clientX);
+    setScrubAt(null);
+    if (!s || !at || !p || !view) return;
+    if (!p.isWritten(at.i)) { toast('Not ready yet'); return; }
+    p.seek(at.i, s.moved || at.i === view.step ? at.f : 0);
+  };
+
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -161,7 +233,20 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
       setTimeout(() => { l.style.transition = 'opacity .4s'; l.style.opacity = '0'; setTimeout(() => l.remove(), 400); }, 600);
       if (!ref) { toast('Circle something that was drawn'); return; }
     } else ref = eng.hitRef(e.clientX, e.clientY, known);
-    if (ref) p.explain(ref);
+    if (ref) { lastTap.current = null; p.explain(ref); return; }
+    if (g.lasso) return;
+    // double-tap the left or right of the board: skip back or forward 10 seconds
+    const r = svgRef.current!.getBoundingClientRect();
+    const rel = (e.clientX - r.left) / r.width;
+    const side = rel < 0.38 ? -1 : rel > 0.62 ? 1 : 0;
+    const now = performance.now();
+    const last = lastTap.current;
+    if (side && last && last.side === side && now - last.t < 340) {
+      lastTap.current = null;
+      p.seekBy(side * 10);
+      setSkipFx({ side, key: now });
+      setTimeout(() => setSkipFx((s) => (s && s.key === now ? null : s)), 650);
+    } else lastTap.current = side ? { t: now, side } : null;
   };
 
   /* ---------- misc ---------- */
@@ -200,25 +285,29 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
         <button className="round" aria-label={muted ? 'Sound off' : 'Sound on'} onClick={toggleMute}><Icon name={muted ? 'mute' : 'sound'} /></button>
       </div>
       {/* Steps still being written show as chalk dashes; the one being written now draws itself in. */}
-      <div className="prog">{(v?.progress || []).map((f, i) => {
+      <div className="prog" ref={progRef} onPointerDown={onProgDown} onPointerMove={onProgMove} onPointerUp={onProgUp} onPointerCancel={() => { scrub.current = null; setScrubAt(null); }}>{(v?.progress || []).map((f, i) => {
         const unwritten = v?.rows[i]?.state === 'prep';
         const writing = unwritten && v?.rows.findIndex((r) => r.state === 'prep') === i;
-        return <i key={i} className={writing ? 'wr' : unwritten ? 'un' : ''}><b style={{ width: `${Math.round(f * 100)}%` }} /></i>;
+        const shown = scrubAt ? (i < scrubAt.i ? 1 : i === scrubAt.i ? scrubAt.f : 0) : f;
+        return <i key={i} className={(writing ? 'wr' : unwritten ? 'un' : '') + (scrubAt ? ' scrub' : '')}><b style={{ width: `${Math.round(shown * 100)}%` }} /></i>;
       })}</div>
       <div className="boardwrap">
         <svg ref={svgRef} className="board" aria-label="Lesson board" preserveAspectRatio="xMidYMid meet" onPointerDown={onBoardDown} onPointerMove={onBoardMove} onPointerUp={onBoardUp} onPointerCancel={() => (gest.current = null)} />
+        <Thinking t={needStart ? null : v?.thinking} />
+        {skipFx && <div key={skipFx.key} className={'skipfx ' + (skipFx.side < 0 ? 'l' : 'r')}>{skipFx.side < 0 ? '−10s' : '+10s'}</div>}
         {listen && (
-          <div className="listen">
-            <div className="lh">{!listen.typed && <div className="bars"><i /><i /><i /><i /></div>}<span>{listen.label}</span></div>
+          <div className={'listen' + (listen.typed ? ' typed' : '')}>
+            {!listen.typed && <div className="lh">{!listen.typed && <div className="bars"><i /><i /><i /><i /></div>}<span>{listen.label}</span></div>}
             {listen.typed ? (
               <form onSubmit={(e) => { e.preventDefault(); const t = listen.text.trim(); setListen(null); if (t) P()?.ask(t); else P()?.releaseHold(true); }}>
-                <input autoFocus value={listen.text} onChange={(e) => setListen({ ...listen, text: e.target.value })} placeholder="Ask about this step" aria-label="Your question" />
+                <input autoFocus value={listen.text} onChange={(e) => setListen({ ...listen, text: e.target.value })} onKeyDown={(e) => e.key === 'Escape' && cancelTyped()} placeholder="Ask about this step" aria-label="Your question" enterKeyHint="send" />
+                <button type="button" className="round" aria-label="Cancel" onClick={cancelTyped}><Icon name="close" /></button>
                 <button className="round silver" aria-label="Ask"><Icon name="send" /></button>
               </form>
             ) : <div className="q">{listen.text}</div>}
           </div>
         )}
-        {(card || needStart || !meta) && (
+        {((card && card.kind !== 'wait') || needStart || !meta) && (
           <div className="ov">
             <div className="card">
               {!meta && <><h3>One moment</h3><p>Opening the lesson <span className="dots"><i /><i /><i /></span></p></>}
@@ -228,7 +317,6 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   <div className="row"><button className="btn pri" onClick={() => { unlockAudio(); setNeedStart(false); P()?.start(); }}>Play</button></div>
                 </>
               )}
-              {!needStart && card?.kind === 'wait' && <><h3>One moment</h3><p>Step {card.step + 1} is still being written. It&rsquo;ll start on its own <span className="dots"><i /><i /><i /></span></p></>}
               {!needStart && card?.kind === 'recap' && (
                 <>
                   <h3>Recap</h3>
@@ -263,12 +351,21 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
               )}
               {!needStart && card?.kind === 'error' && (
                 <>
-                  <h3>That didn&rsquo;t work</h3>
+                  <h3>{card.step != null ? 'Hit a snag' : 'That didn\u2019t work'}</h3>
                   <p>{card.message}</p>
-                  <div className="row">
-                    <button className="btn" onClick={() => router.push('/')}>Home</button>
-                    {v && v.step >= 0 ? <button className="btn pri" onClick={() => P()?.replayStep()}>Try again</button> : <button className="btn pri" onClick={() => location.reload()}>Try again</button>}
-                  </div>
+                  {card.detail && <p className="small detail">{card.detail}</p>}
+                  {card.step != null ? (
+                    <div className="row">
+                      <button className="btn pri" onClick={() => P()?.retryStep(card.step!)}>Retry step {card.step + 1}</button>
+                      {card.step > 0 && <button className="btn" onClick={() => P()?.seek(card.step! - 1, 0)}>Replay step {card.step}</button>}
+                      <button className="btn" onClick={() => router.push('/')}>Home</button>
+                    </div>
+                  ) : (
+                    <div className="row">
+                      <button className="btn" onClick={() => router.push('/')}>Home</button>
+                      <button className="btn pri" onClick={() => location.reload()}>Try again</button>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -276,14 +373,15 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
         )}
       </div>
       {v?.asideLabel && (
-        <div className="asidebar"><span>{v.asideLabel}</span><button onClick={() => P()?.skipAside()}>Back to lesson</button></div>
+        <div className="asidebar"><span>{v.asideLabel}</span><button onClick={typeQ}>Ask</button><button onClick={() => P()?.skipAside()}>Back to lesson</button></div>
       )}
       <div className={'cap' + (v?.captionAside ? ' aside' : '')} aria-live="polite">{v?.caption}</div>
       <div className="status">
-        <span>{v?.statusLeft}</span>
-        <span className="stream">
-          {v?.statusRight === 'last' && 'Last step'}
-        </span>
+        <button className="sk" aria-label="Previous step" onClick={() => P()?.prevStep()} disabled={!v || v.step < 0}><Icon name="prev" /></button>
+        <span className="sl">{v?.statusLeft}</span>
+        <span className="stream">{v?.statusRight === 'last' && 'Last step'}</span>
+        <button className="sk" aria-label="Next step" disabled={!v || v.step < 0 || v.step + 1 >= v.stepCount}
+          onClick={() => { if (P()?.nextStep() === false) toast('Not ready yet'); }}><Icon name="next" /></button>
       </div>
       <div className="ctrl">
         <button className="round" aria-label={v?.paused ? 'Play' : 'Pause'} onClick={() => P()?.togglePlay()}><Icon name={v?.paused ? 'play' : 'pause'} /></button>
@@ -293,7 +391,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
           onPointerDown={pttDown} onPointerUp={pttUp} onPointerCancel={pttUp} onPointerLeave={pttUp} onContextMenu={(e) => e.preventDefault()}
         ><Icon name="mic" /></button>
         <button className="tb" onClick={() => setOutlineOpen(true)}>Outline</button>
-        <button className="round" aria-label="Replay this step" onClick={() => P()?.replayStep()} disabled={!v || v.step < 0}><Icon name="replay" /></button>
+        <button className="round" aria-label="Type a question" onClick={typeQ} disabled={!v || v.step < 0}><Icon name="keyboard" /></button>
       </div>
       <OutlineSheet open={outlineOpen} rows={v?.rows || []} onClose={() => setOutlineOpen(false)}
         onPick={(i) => {

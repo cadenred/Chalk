@@ -3,7 +3,7 @@
 import type { BoardEngine } from '../board/engine';
 import type { Cmd, Outline, Seg, Step } from '../types';
 import { LiveSegs, LiveStep } from './stream';
-import { SegRun, hushSpeech } from './voice';
+import { SegRun, hushSpeech, segDuration } from './voice';
 
 export interface AskContext {
   lessonTitle: string;
@@ -16,6 +16,8 @@ export interface LessonSource {
   readonly live: boolean;
   getStep(i: number): LiveStep;
   peek(i: number): LiveStep | undefined;
+  /** Write a failed step again (network sources only). */
+  refetch?(i: number): LiveStep;
   simpler(step: Step): LiveSegs;
   explain(step: Step, ref: string, label: string, mentions: string[]): LiveSegs;
   ask(step: Step, question: string, ctx: AskContext): LiveSegs;
@@ -29,7 +31,7 @@ export type Card =
   | { kind: 'recap'; chapter: number; title: string; items: string[]; cur: number; last: boolean }
   | { kind: 'break'; long: boolean }
   | { kind: 'end'; live: boolean }
-  | { kind: 'error'; message: string; code: string };
+  | { kind: 'error'; message: string; code: string; step?: number; detail?: string };
 
 export interface OutlineRow { idx: number; chapter: number; chapterTitle: string; title: string; state: 'cur' | 'done' | 'ready' | 'prep'; secs?: number }
 
@@ -47,6 +49,8 @@ export interface PlayerView {
   asideLabel: string | null;
   card: Card;
   rows: OutlineRow[];
+  /** The waiting bubble: shown while something is being written and nothing is playing. */
+  thinking: { text: string; key: string; low?: boolean } | null;
 }
 
 export interface PlayerOpts {
@@ -66,8 +70,9 @@ interface TrackSrc { segs: Seg[]; complete: boolean; error: string | null; error
 interface TrackOpts {
   aside?: boolean;
   muted: () => boolean;
-  onCmd: (c: Cmd) => void;
+  onCmd: (c: Cmd, instant?: boolean) => void;
   onSeg?: (i: number, n: number, seg: Seg) => void;
+  onTick?: (i: number, t: number) => void;
   onDone: () => void;
   onError?: (msg: string, code: string) => void;
   onStall?: (stalled: boolean) => void;
@@ -93,11 +98,17 @@ class Track {
   private off: (() => void) | null = null;
   private stalled = false;
   constructor(src: TrackSrc, o: TrackOpts) { this.src = src; this.o = o; }
-  start(from = 0) {
+  private startOff = 0;
+  private tick = 0;
+  start(from = 0, offset = 0) {
     this.i = from;
+    this.startOff = offset;
     this.off = this.src.on(() => { if (this.stalled && !this.paused && !this.done) this.play(); });
+    if (this.o.onTick) this.tick = window.setInterval(() => { if (this.run && !this.paused) this.o.onTick!(this.i, this.run.time); }, 200);
     this.play();
   }
+  /** Seconds into the current segment. */
+  get segTime() { return this.run ? this.run.time : 0; }
   private play() {
     if (this.done) return;
     const seg = this.src.segs[this.i];
@@ -109,8 +120,11 @@ class Track {
     }
     if (this.stalled) { this.stalled = false; this.o.onStall?.(false); }
     this.o.onSeg?.(this.i, this.src.segs.length, seg);
+    const startAt = this.startOff;
+    this.startOff = 0;
     const run = new SegRun({
       seg,
+      startAt,
       muted: this.o.muted,
       onCmd: this.o.onCmd,
       onEnd: () => { if (this.run !== run || this.done) return; this.run = null; this.i++; if (!this.paused) this.play(); },
@@ -126,7 +140,7 @@ class Track {
   }
   setMuted(m: boolean) { this.run?.setMuted(m); }
   get isStalled() { return this.stalled; }
-  private finish() { this.done = true; this.off?.(); this.off = null; }
+  private finish() { this.done = true; this.off?.(); this.off = null; clearInterval(this.tick); }
   stop() { this.finish(); this.paused = true; this.run?.stop(); this.run = null; }
 }
 
@@ -159,7 +173,7 @@ export class Player {
     this.muted = !!o.muted;
     this.view = {
       title: o.title, live: o.source.live, caption: '', captionAside: false, step: -1, stepCount: 0, progress: [],
-      statusLeft: '', statusRight: '', paused: false, asideLabel: null, card: null, rows: [],
+      statusLeft: '', statusRight: '', paused: false, asideLabel: null, card: null, rows: [], thinking: null,
     };
     this.src.onOutline((ol) => this.applyOutline(ol));
     if (this.src.outline) this.applyOutline(this.src.outline, true);
@@ -230,19 +244,42 @@ export class Player {
     this.refresh();
   }
 
+  /* ---------- the waiting bubble ---------- */
+  private stageText(i: number, stage: string | null) {
+    switch (stage) {
+      case 'read': return 'Reading your question';
+      case 'plan': return 'Planning the lesson';
+      case 'circuit': return 'Working out the circuit';
+      case 'image': return 'Finding a picture';
+      case 'voice': return 'Getting the voice ready';
+      default: return i === 0 ? (stage === 'first' ? 'Getting the first step ready' : 'Reading your question') : `Getting step ${i + 1} ready`;
+    }
+  }
+  private think(i: number | null, live?: LiveStep) {
+    if (i === null) { if (this.view.thinking) this.set({ thinking: null }); return; }
+    const text = this.stageText(i, live?.stage ?? null);
+    const key = `${i}:${text}`;
+    if (this.view.thinking?.key !== key) this.set({ thinking: { text, key, low: i > 0 } });
+  }
+
   /** Live lessons: sketch the plan while step 1 is written (the ~5 s head start). */
   private intro() {
     const s0 = this.src.getStep(0);
-    this.set({ statusRight: 'prep' });
     let introStarted = false;
+    let narrating = false;
     const tryGo = () => {
       if (this.destroyed || this.view.step >= 0) return;
-      if (s0.error && !s0.step.segs.length) { this.fail(s0.error, s0.errorCode || 'gen'); return; }
-      if (this.introDone && s0.step.segs.length > 0) { off(); this.goStep(0); }
+      if (s0.error && !s0.step.segs.length) { off(); this.think(null); this.fail(s0.error, s0.errorCode || 'gen', 0); return; }
+      if (this.introDone && s0.step.segs.length > 0) { off(); this.goStep(0); return; }
+      // nothing to look at: show what's happening
+      if (!narrating) this.think(0, s0);
     };
     const startIntro = (ol: Outline) => {
       if (introStarted) return;
       introStarted = true;
+      if (this.introDone) return; // retrying: the plan was already shown
+      narrating = true;
+      this.think(null);
       const els = [
         { type: 'text' as const, id: 'intro.t', x: 22, y: 70, text: ol.title, size: ol.title.length > 22 ? 26 : 32 },
         ...ol.chapters.slice(0, 5).map((c, k) => ({ type: 'text' as const, id: `intro.${k}`, x: 30, y: 125 + k * 40, text: `${k + 1}  ${c.title}`, size: 24 })),
@@ -254,39 +291,60 @@ export class Player {
       };
       this.main = new Track(LiveSegs.of([seg]), {
         muted: () => this.muted,
-        onCmd: (c) => this.b.run(c),
+        onCmd: (c, inst) => this.b.run(c, inst),
         onSeg: (_i, _n, sg) => this.set({ caption: sg.say, captionAside: false }),
-        onDone: () => { this.introDone = true; tryGo(); },
+        onDone: () => { this.introDone = true; narrating = false; this.set({ caption: '' }); tryGo(); },
       });
       this.main.start();
     };
     const off = s0.on(() => { if (this.src.outline) startIntro(this.src.outline); tryGo(); });
     if (this.src.outline) startIntro(this.src.outline);
+    tryGo();
     // if the outline never arrives (old stored lessons), start as soon as step 1 has something
     setTimeout(() => { if (!introStarted) { this.introDone = true; tryGo(); } }, 9000);
   }
 
-  private fail(message: string, code: string) {
+  private fail(message: string, code: string, step?: number) {
+    this.think(null);
     if (code === '401') this.o.onNeed?.('auth', message);
     if (code === '402') this.o.onNeed?.('credits', message);
-    this.set({ card: { kind: 'error', message, code } });
+    if (step == null || ['401', '402', '404', '410'].includes(code)) { this.set({ card: { kind: 'error', message, code } }); return; }
+    const n = this.view.stepCount;
+    const generic = /something went wrong|^HTTP \d+$/i.test(message);
+    const head = step === 0
+      ? "This lesson couldn't be started."
+      : `Step ${step + 1}${n ? ` of ${n}` : ''} couldn't be written. ${step === 1 ? 'Step 1 is' : `Steps 1 to ${step} are`} safe.`;
+    this.set({ card: { kind: 'error', message: head, code, step, detail: generic ? undefined : message } });
+  }
+
+  /** Write a failed step again and carry on from it. Never restarts the lesson. */
+  retryStep(i: number) {
+    if (!this.src.refetch) return this.goStep(i, true);
+    this.set({ card: null });
+    this.src.refetch(i);
+    if (i === 0 && this.view.step < 0) { this.introDone = true; this.intro(); return; }
+    this.goStep(i, true);
   }
 
   /* ---------- steps ---------- */
-  async goStep(i: number, rebuild = false) {
+  async goStep(i: number, rebuild = false, at?: { k: number; off: number }) {
     if (this.destroyed) return;
     this.stopTracks();
     this.waitOff?.(); this.waitOff = null;
     const live = this.src.getStep(i);
     if (!live.step.segs.length && !live.complete) {
-      if (live.error) return this.fail(live.error, live.errorCode || 'gen');
-      this.set({ card: { kind: 'wait', step: i }, caption: '' });
+      if (live.error) return this.fail(live.error, live.errorCode || 'gen', i);
+      // hold the last frame and show what's being written
+      this.set({ card: null, caption: '' });
+      this.think(i, live);
       this.waitOff = live.on(() => {
-        if (live.step.segs.length || live.error) { this.waitOff?.(); this.waitOff = null; this.goStep(i, true); }
+        if (live.step.segs.length || live.error) { this.waitOff?.(); this.waitOff = null; this.goStep(i, true, at); }
+        else this.think(i, live);
       });
       return;
     }
-    if (live.error && !live.step.segs.length) return this.fail(live.error, live.errorCode || 'gen');
+    if (live.error && !live.step.segs.length) return this.fail(live.error, live.errorCode || 'gen', i);
+    this.think(null);
     this.set({ card: null, asideLabel: null });
     this.b.closePanel(true);
     if (rebuild) {
@@ -301,20 +359,99 @@ export class Player {
     this.stepOff = live.on(() => { this.b.defineAll(live.step.elements); this.refresh(); });
     if (st.clear && !rebuild) this.b.clear();
     else if (st.clear) this.b.clear(true);
+    // seeking into the middle: everything said before the start point appears at once
+    const from = at ? Math.min(at.k, Math.max(0, st.segs.length - 1)) : 0;
+    for (let k = 0; k < from; k++) for (const c of [...st.segs[k].do].sort((a, b) => a.at - b.at)) this.b.run(c, true);
     this.main = new Track(stepSrc(live), {
       muted: () => this.muted,
-      onCmd: (c) => this.b.run(c),
-      onSeg: (k, n, seg) => { this.set({ caption: seg.say, captionAside: false }); this.setProg(i, live.complete ? (k + 1) / n : Math.min(0.9, (k + 1) / Math.max(n + 2, 6))); },
+      onCmd: (c, inst) => this.b.run(c, inst),
+      onSeg: (_k, _n, seg) => this.set({ caption: seg.say, captionAside: false }),
+      onTick: (k, t) => this.setProg(i, this.stepFrac(live, k, t)),
       onDone: () => this.stepDone(i),
-      onError: (m, c) => this.fail(m, c),
-      onStall: (s) => s && this.set({ caption: '' }),
+      onError: (m, c) => this.fail(m, c, i),
+      onStall: (s) => { if (s) { this.set({ caption: '' }); this.think(i, live); } else this.think(null); },
     });
-    this.main.start();
+    this.main.start(from, at && from === at.k ? at.off : 0);
+    // write ahead: the next step starts writing as soon as this one starts playing
     if (i + 1 < this.view.stepCount || this.view.stepCount === 0) {
       const nx = this.src.getStep(i + 1);
       nx.on(() => this.refresh());
     }
     this.refresh();
+  }
+
+  /* ---------- time within a step (for progress and seeking) ---------- */
+  private durs(live: LiveStep) { return live.step.segs.map(segDuration); }
+  private stepFrac(live: LiveStep, k: number, t: number) {
+    const d = this.durs(live);
+    const total = d.reduce((a, b) => a + b, 0) || 1;
+    const before = d.slice(0, k).reduce((a, b) => a + b, 0);
+    const f = Math.min(1, (before + Math.min(t, d[k] ?? 0)) / total);
+    return live.complete ? f : Math.min(0.92, f * 0.85);
+  }
+  /** Where a fraction of step i lands: segment index and seconds into it. */
+  private locate(live: LiveStep, frac: number) {
+    const d = this.durs(live);
+    let t = Math.max(0, Math.min(1, frac)) * d.reduce((a, b) => a + b, 0);
+    for (let k = 0; k < d.length; k++) {
+      if (t < d[k] || k === d.length - 1) return { k, off: Math.max(0, Math.min(t, d[k] - 0.3)) };
+      t -= d[k];
+    }
+    return { k: 0, off: 0 };
+  }
+  private nowIn(live: LiveStep) {
+    const d = this.durs(live);
+    const k = this.main?.i ?? 0;
+    return d.slice(0, k).reduce((a, b) => a + b, 0) + (this.main?.segTime ?? 0);
+  }
+  /** True if step i has something to play. */
+  isWritten(i: number) {
+    const s = this.src.peek(i);
+    return !!s && (s.step.segs.length > 0 || (!this.src.live && s.complete));
+  }
+
+  /** Jump to a point inside a step (0..1). */
+  seek(i: number, frac: number) {
+    if (i < 0 || i >= (this.view.stepCount || 1)) return false;
+    if (this.view.step < 0 && this.src.live) return false;
+    const live = this.src.getStep(i);
+    if (!live.step.segs.length) { this.goStep(i, true); return live.complete || !!live.error; }
+    const at = this.locate(live, frac);
+    const wasPaused = this.isPaused() && !this.view.card;
+    this.aside?.stop(); this.aside = null;
+    this.goStep(i, true, at).then(() => { if (wasPaused) this.pause(); });
+    this.setProg(i, this.stepFrac(live, at.k, at.off));
+    return true;
+  }
+  /** Skip back or forward by seconds, crossing into the neighbouring step when needed. */
+  seekBy(dt: number) {
+    const i = this.view.step;
+    if (i < 0) return;
+    const live = this.src.getStep(i);
+    const d = this.durs(live);
+    const total = d.reduce((a, b) => a + b, 0) || 1;
+    const t = this.nowIn(live) + dt;
+    if (t < 0 && i > 0 && this.isWritten(i - 1)) {
+      const prev = this.src.getStep(i - 1);
+      const pt = this.durs(prev).reduce((a, b) => a + b, 0);
+      return this.seek(i - 1, Math.max(0, (pt + t) / (pt || 1)));
+    }
+    if (t >= total && live.complete) return this.nextStep();
+    return this.seek(i, Math.max(0, Math.min(t, total - 0.5)) / total);
+  }
+  prevStep() {
+    const i = this.view.step;
+    if (i < 0) return;
+    const live = this.src.getStep(i);
+    if (this.nowIn(live) > 3 || i === 0) return this.seek(i, 0);
+    return this.seek(i - 1, 0);
+  }
+  /** Returns false when the next step isn't written yet. */
+  nextStep() {
+    const i = this.view.step;
+    if (i < 0 || i + 1 >= this.view.stepCount) return false;
+    if (!this.isWritten(i + 1)) return false;
+    return this.seek(i + 1, 0);
   }
 
   /** Redraw everything that should already be on the board before step i, instantly. */
@@ -412,7 +549,7 @@ export class Player {
     this.refresh();
   }
   pause() { const t = this.activeTrack(); if (t && !t.paused && !t.done) { t.pause(); this.refresh(); } }
-  replayStep() { if (this.view.step >= 0) this.goStep(this.view.step, true); }
+  replayStep() { if (this.view.step >= 0) this.seek(this.view.step, 0); }
   jump(i: number) {
     if (i === this.view.step) return;
     if (this.view.step < 0 && this.src.live) return;

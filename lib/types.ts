@@ -164,6 +164,8 @@ export type Line =
   | ({ type: 'seg' } & Seg)
   | { type: 'recap'; items: string[] }
   | { type: 'end' }
+  /** What the writer is doing right now, for the waiting bubble: read | plan | first | step | circuit | image | voice */
+  | { type: 'stage'; stage: string }
   | { type: 'error'; message: string; code?: string };
 
 export interface LessonMeta {

@@ -8,7 +8,7 @@ import { BOARD_H, BOARD_W } from '../types';
 import { shapeToElements, type ShapeSpec } from '../board/shapes';
 import { layoutCircuit } from '../circuit/layout';
 import { simulate } from '../circuit/sim';
-import { LineSplitter, parseJsonLine, streamWithTools, type ToolDef } from './ai';
+import { JsonObjects, streamWithTools, type ToolDef } from './ai';
 import { env } from './env';
 import { resolveImage } from './images';
 import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
@@ -133,6 +133,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
         const m = stepMeta(ol)[idx];
         if (m) { step.chapter = m.chapter; step.title = m.title; }
         const n = stepMeta(ol).length;
+        emit({ type: 'stage', stage: 'first' });
         q.push(store.updateLesson(lesson.id, { outline: ol, title: ol.title, subject: ol.subject, step_count: n, slug: `${slugify(ol.title)}-${lesson.id.slice(0, 6)}` }).then(() => [{ type: 'outline', ...ol } as Line]));
         return;
       }
@@ -146,6 +147,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
         const spec = { ...o, type: String(o.shape ?? o.kind ?? ''), id: String(o.id ?? '') } as ShapeSpec;
         if (!spec.id || ids.has(spec.id)) spec.id = `${spec.id || 'e'}_${idx}_${ids.size}`;
         ids.add(spec.id);
+        if (spec.type === 'circuit' || spec.type === 'image') emit({ type: 'stage', stage: spec.type });
         q.push(resolveShape(spec, step));
         return;
       }
@@ -182,9 +184,14 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
     }
   };
 
-  const splitter = new LineSplitter((l) => { const o = parseJsonLine(l); if (o) onObj(o); });
+  const splitter = new JsonObjects(onObj);
+  let wrote = false;
+  const onText = (d: string) => {
+    if (!wrote) { wrote = true; if (idx === 0 && !outline) emit({ type: 'stage', stage: 'plan' }); }
+    splitter.push(d);
+  };
   if (env.fakeAi) {
-    await fakeStream(lesson.query, idx, (d) => splitter.push(d), signal);
+    await fakeStream(lesson.query, idx, onText, signal);
   } else {
     const prompt = idx === 0 && !outline
       ? outlineAndFirstStepPrompt(lesson.query)
@@ -196,7 +203,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
       tools: [SOLVE_TOOL],
       effort: env.lessonEffort,
       maxTokens: 12000,
-      onText: (d) => splitter.push(d),
+      onText,
       signal,
     });
   }

@@ -54,7 +54,10 @@ function lines(query: string, idx: number): string {
 
 export async function fakeStream(query: string, idx: number, onText: (d: string) => void, signal?: AbortSignal) {
   const text = lines(query, idx);
-  await new Promise((r) => setTimeout(r, 600));
+  // test hooks for the waiting and failure screens (fake mode only)
+  const delay = parseInt(process.env.CHALK_FAKE_DELAY_MS || '600', 10);
+  await new Promise((r) => setTimeout(r, delay));
+  if (process.env.CHALK_FAKE_FAIL_STEP && parseInt(process.env.CHALK_FAKE_FAIL_STEP, 10) === idx + 1) throw new Error('Test failure for step ' + (idx + 1));
   for (let i = 0; i < text.length; i += 48) {
     if (signal?.aborted) return;
     onText(text.slice(i, i + 48));

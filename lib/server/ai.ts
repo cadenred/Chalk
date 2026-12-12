@@ -81,6 +81,44 @@ export async function quickText(opts: { model: string; system: string; content: 
   return msg.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
 }
 
+/**
+ * Pulls complete JSON objects out of streamed text, whether the model writes one per line
+ * or pretty-prints them over several lines, and ignores anything around them (code fences, prose).
+ */
+export class JsonObjects {
+  private buf = '';
+  private depth = 0;
+  private inStr = false;
+  private esc = false;
+  private start = -1;
+  constructor(private onObj: (o: Record<string, unknown>) => void) {}
+  push(d: string) {
+    for (const ch of d) {
+      this.buf += ch;
+      const i = this.buf.length - 1;
+      if (this.inStr) {
+        if (this.esc) this.esc = false;
+        else if (ch === '\\') this.esc = true;
+        else if (ch === '"') this.inStr = false;
+        continue;
+      }
+      if (ch === '"') { if (this.depth > 0) this.inStr = true; continue; }
+      if (ch === '{') { if (this.depth === 0) this.start = i; this.depth++; }
+      else if (ch === '}' && this.depth > 0) {
+        this.depth--;
+        if (this.depth === 0 && this.start >= 0) {
+          const o = parseJsonLine(this.buf.slice(this.start, i + 1));
+          this.buf = '';
+          this.start = -1;
+          if (o) this.onObj(o);
+        }
+      }
+    }
+    if (this.depth === 0 && this.buf.length > 4000) this.buf = '';
+  }
+  flush() { this.buf = ''; this.depth = 0; this.inStr = false; this.start = -1; }
+}
+
 /** Splits streamed text into complete lines. */
 export class LineSplitter {
   private buf = '';

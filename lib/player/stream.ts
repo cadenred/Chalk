@@ -28,13 +28,29 @@ export class LiveStep {
   complete = false;
   error: string | null = null;
   errorCode: string | null = null;
+  /** Latest writer stage (see Line 'stage'), for the waiting bubble. */
+  stage: string | null = null;
+  /** While set, an error before anything arrived is held here instead of shown (the source will retry). */
+  quiet = false;
+  held: { message: string; code: string } | null = null;
   private listeners = new Set<() => void>();
   constructor(index: number) {
     this.step = { index, chapter: 0, title: '', clear: index === 0, elements: [], segs: [], refs: {} };
   }
+  /** Empty it for a fresh attempt (listeners stay attached). */
+  reset() {
+    this.step = { index: this.step.index, chapter: 0, title: '', clear: this.step.index === 0, elements: [], segs: [], refs: {} };
+    this.complete = false; this.error = null; this.errorCode = null; this.stage = null; this.held = null;
+  }
   on(fn: () => void) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
   emit() { this.listeners.forEach((f) => f()); }
   static from(step: Step) { const s = new LiveStep(step.index); s.step = step; s.complete = true; return s; }
+}
+
+const FINAL = ['401', '402', '404', '410', 'failed', 'refused'];
+function setErr(live: LiveStep, message: string, code: string) {
+  if (live.quiet && !live.step.segs.length && !FINAL.includes(code)) { live.held = { message, code }; return; }
+  live.error = message; live.errorCode = code;
 }
 
 export interface StreamHandlers {
@@ -49,14 +65,13 @@ export async function streamStep(url: string, live: LiveStep, h: StreamHandlers 
       let msg = `HTTP ${res.status}`;
       let code: string | undefined;
       try { const j = await res.json(); msg = j.error || msg; code = j.code; } catch { /* not json */ }
-      live.error = msg; live.errorCode = code ?? String(res.status); live.emit();
+      setErr(live, msg, code ?? String(res.status)); live.emit();
       return;
     }
     for await (const l of readLines(res)) applyLine(live, l, h);
-    if (!live.complete && !live.error) { live.error = 'The step stopped early.'; live.errorCode = 'cut'; }
+    if (!live.complete && !live.error && !live.held) setErr(live, 'The connection dropped partway through.', 'cut');
   } catch (e) {
-    live.error = e instanceof Error ? e.message : 'Network error';
-    live.errorCode = 'network';
+    setErr(live, e instanceof Error && e.message !== 'Failed to fetch' ? e.message : "Couldn't reach the server.", 'network');
   }
   live.emit();
 }
@@ -71,7 +86,8 @@ export function applyLine(live: LiveStep, l: Line, h: StreamHandlers = {}) {
     case 'seg': s.segs.push({ say: l.say, do: l.do || [], audio: l.audio } as Seg); break;
     case 'recap': s.recap = l.items; break;
     case 'end': live.complete = true; break;
-    case 'error': live.error = l.message; live.errorCode = l.code ?? 'gen'; break;
+    case 'stage': live.stage = l.stage; break;
+    case 'error': setErr(live, l.message, l.code ?? 'gen'); break;
   }
   live.emit();
 }

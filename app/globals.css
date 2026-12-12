@@ -12,7 +12,8 @@
 html, body { margin: 0; height: 100%; }
 body { background: var(--bg) radial-gradient(130% 55% at 50% -5%, #1d1e21 0%, rgba(12,13,14,0) 70%) no-repeat; color: var(--ink); font: 15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow-x: clip; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
-button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+input:focus-visible, textarea:focus-visible { outline: none; }
 a { color: inherit; }
 .muted { color: var(--dim); }
 .small { font-size: 13px; }
@@ -70,9 +71,11 @@ a { color: inherit; }
 .phead { display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 12px; flex: none; }
 .phead .tt { flex: 1; text-align: center; }
 .phead .tt b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prog { display: flex; gap: 4px; padding: 0 20px 10px; flex: none; }
+.prog { display: flex; gap: 4px; padding: 8px 20px 12px; margin-top: -8px; flex: none; touch-action: none; cursor: pointer; }
 .prog i { flex: 1; height: 3px; background: rgba(255,255,255,.12); border-radius: 2px; overflow: hidden; position: relative; }
 .prog i b { position: absolute; inset: 0; width: 0; background: #fff; transition: width .4s; }
+.prog i.scrub b { transition: none; }
+.prog:active i { height: 5px; margin-top: -1px; }
 /* not written yet: a faint chalk dash line */
 .prog i.un, .prog i.wr { background: repeating-linear-gradient(90deg, rgba(255,255,255,.2) 0 5px, transparent 5px 9px); }
 /* being written now: brighter dashes chalk themselves in, left to right */
@@ -108,6 +111,12 @@ g[data-id] { transition: opacity .45s; }
 .cap.aside { color: #c4c4c4; font-style: italic; }
 .status { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 22px 0; font-size: 12px; color: var(--dim); min-height: 22px; }
 .status .stream { display: flex; align-items: center; gap: 6px; }
+.status { padding: 4px 10px 0; }
+.status .sl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status .sk { width: 34px; height: 30px; display: grid; place-items: center; border-radius: 999px; color: var(--dim); flex: none; }
+.status .sk .px { width: 12px; height: 12px; }
+.status .sk:active { background: rgba(255,255,255,.08); }
+.status .sk:disabled { opacity: .3; }
 .dots i { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: currentColor; margin-left: 2px; animation: bl 1.2s infinite; }
 .dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes bl { 0%,100% { opacity: .25; } 50% { opacity: 1; } }
@@ -127,7 +136,9 @@ g[data-id] { transition: opacity .45s; }
 .listen .lh { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
 .listen .q { margin-top: 6px; font-size: 17px; min-height: 22px; }
 .listen form { display: flex; gap: 8px; margin-top: 8px; }
-.listen input { flex: 1; height: 44px; border-radius: 999px; border: 0; background: #1a1b1d; color: var(--ink); padding: 0 16px; font: inherit; font-size: 16px; }
+.listen.typed form { margin-top: 0; }
+.listen input:focus, .listen input:focus-visible { outline: none; background: #202124; }
+.listen input { outline: none; flex: 1; height: 44px; border-radius: 999px; border: 0; background: #1a1b1d; color: var(--ink); padding: 0 16px; font: inherit; font-size: 16px; }
 .bars { display: flex; gap: 3px; align-items: center; height: 16px; }
 .bars i { width: 3px; height: 100%; background: #fff; border-radius: 2px; animation: bar .9s infinite ease-in-out; }
 .bars i:nth-child(2) { animation-delay: .15s; } .bars i:nth-child(3) { animation-delay: .3s; } .bars i:nth-child(4) { animation-delay: .45s; }
@@ -209,3 +220,23 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 .toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%,20px); background: var(--silver); color: #111; padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: .25s; z-index: 30; pointer-events: none; max-width: 90vw; text-align: center; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
 .toast.on { opacity: 1; transform: translate(-50%,0); }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; animation: none !important; } }
+
+/* waiting bubble */
+.think { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 14px; pointer-events: none; width: 86%; transition: opacity .45s, clip-path .45s ease-in; clip-path: inset(-20px -20px -20px -20px); }
+.think.low { top: auto; bottom: 18px; transform: translateX(-50%); flex-direction: row; justify-content: center; gap: 12px; }
+.think.low .bub { padding: 11px 14px; }
+.think.low .ln { font-size: 21px; }
+.think.out { opacity: 0; clip-path: inset(-20px -20px -20px 110%); }
+.think .bub { display: flex; gap: 7px; padding: 15px 19px; border-radius: 24px 24px 24px 8px; background: #222326; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.think .bub i { width: 8px; height: 8px; border-radius: 50%; background: #ececec; animation: breathe 1.4s ease-in-out infinite; will-change: transform, opacity; }
+.think .bub i:nth-child(2) { animation-delay: .18s; }
+.think .bub i:nth-child(3) { animation-delay: .36s; }
+@keyframes breathe { 0%, 100% { transform: scale(.55); opacity: .3; } 45% { transform: scale(1); opacity: 1; } }
+.think .ln { font-family: var(--hand); font-size: 25px; font-weight: 500; color: var(--chalk); text-align: center; line-height: 1.15; animation: chalkline .7s ease-out both; }
+@keyframes chalkline { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+/* double-tap skip */
+.skipfx { position: absolute; top: 50%; transform: translateY(-50%); font-family: var(--hand); font-size: 30px; color: var(--chalk); pointer-events: none; animation: skipfx .65s ease-out forwards; }
+.skipfx.l { left: 18px; } .skipfx.r { right: 18px; }
+@keyframes skipfx { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+.card .detail { color: var(--faint); word-break: break-word; }
+@media (prefers-reduced-motion: reduce) { .think .bub i { animation-duration: 2.4s; } .think .ln { animation: none; } }

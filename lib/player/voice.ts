@@ -71,10 +71,21 @@ export function unlockAudio() {
 export function hushSpeech() { if (hasSpeech()) speechSynthesis.cancel(); }
 
 /* ---------- one segment ---------- */
+/** Expected length of a segment in seconds (for progress and seeking). */
+export function segDuration(seg: Seg) {
+  if (seg.audio?.duration) return seg.audio.duration;
+  const words = wordsOf(seg.say).length;
+  const last = seg.do.reduce((m, c) => Math.max(m, c.at), 0);
+  return Math.max(words / WPS + 0.3, last / WPS + 0.9, 1.2);
+}
+
 export interface SegRunOpts {
   seg: Seg;
   muted: () => boolean;
-  onCmd: (c: Cmd) => void;
+  /** instant = the command belongs before the start point and should appear without animation. */
+  onCmd: (c: Cmd, instant?: boolean) => void;
+  /** Start this many seconds into the segment. */
+  startAt?: number;
   onEnd: () => void;
   /** Called with 0..1 as the segment plays. */
   onProgress?: (f: number) => void;
@@ -115,15 +126,21 @@ export class SegRun {
     let audio = this.o.seg.audio;
     if (!audio && !this.o.muted()) audio = (await Promise.race([fetchTts(this.o.seg), new Promise<null>((r) => setTimeout(() => r(null), 2500))])) || undefined;
     if (this.stopped) return;
-    if (audio && !this.o.muted()) this.startAudio(audio);
-    else if (!this.o.muted() && hasSpeech()) this.startSpeech(0);
+    const off = Math.max(0, this.o.startAt || 0);
+    if (audio && !this.o.muted()) this.startAudio(audio, off);
+    else if (!this.o.muted() && hasSpeech()) this.startSpeech(Math.min(this.words.length, Math.floor(off * WPS)));
     else this.startSilent();
-    this.t0 = performance.now();
+    this.t0 = performance.now() - off * 1000;
+    if (off > 0) {
+      // everything before the start point appears at once
+      for (const x of this.cmds) if (this.cmdTime(x.c.at) <= off) { x.fired = true; this.o.onCmd(x.c, true); }
+      if (this.mode === 'speech') this.boundaryWord = this.speakFromWord - 1;
+    }
     this.tick = window.setInterval(() => this.check(), 40);
     this.check();
   }
 
-  private startAudio(a: SegAudio) {
+  private startAudio(a: SegAudio, off = 0) {
     this.mode = 'audio';
     this.marks = a.marks || {};
     const el = sharedAudio();
@@ -132,6 +149,7 @@ export class SegRun {
     el.pause();
     el.src = a.src;
     el.currentTime = 0;
+    if (off > 0) el.addEventListener('loadedmetadata', () => { el.currentTime = off; }, { once: true });
     el.muted = false;
     this.audioSrc = el.src;
     this.audio = el;
@@ -174,6 +192,9 @@ export class SegRun {
   private startSilent() {
     this.mode = 'silent';
   }
+
+  /** Seconds into this segment. */
+  get time() { return this.started ? this.elapsed() : this.o.startAt || 0; }
 
   private elapsed() {
     if (this.mode === 'audio' && this.audio) return this.paused ? this.audioPos : this.audio.currentTime;
