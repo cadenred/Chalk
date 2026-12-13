@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   const text = body.text;
   if (!text) return fail(400, 'No text.');
   // Anything else needs a signed-in person, so this can't be used as a free voice service.
-  const user = mode === 'full' && !BUILT_IN.has(text) ? await currentUser() : null;
+  const user = mode === 'full' && !BUILT_IN.has(text) ? await currentUser({ guests: true }) : null;
   if (mode === 'full' && !BUILT_IN.has(text) && !user) return fail(401, 'Sign in to hear this.');
   const marks = body.marks;
   const key = createHash('sha1').update(`${env.ttsVoice}|${text}|${marks.join(',')}`).digest('hex');

@@ -4,6 +4,8 @@ import { backupModel, backupOn, env, provider } from './env';
 import { geminiQuick, geminiStream } from './gemini';
 import { logUsage } from './usage';
 import { als } from './usage-scope';
+import { usd } from './costs';
+import { addGuestSpend } from './guest-budget';
 
 /** Lessons that switched to the backup AI on this server instance (the usage log covers other instances). */
 const onBackup = new Set<string>();
@@ -17,6 +19,9 @@ const isBusy = (e: unknown) => !!(e as { busy?: boolean })?.busy;
 /** Gemini first; when it's out of quota or down, pass holders and the owner quietly get Claude instead. */
 async function withBackup<T>(main: () => Promise<T>, backup: () => Promise<T>, started: () => boolean): Promise<T> {
   const s = als.getStore();
+  // the owner's testing switch in Admin
+  if (s?.force === 'claude' && env.anthropicKey) return backup();
+  if (s?.force === 'gemini') return main();
   if (provider !== 'gemini') return main();
   if (s?.backup && backupOn) return backup();
   try {
@@ -33,7 +38,10 @@ async function withBackup<T>(main: () => Promise<T>, backup: () => Promise<T>, s
 function claudeUsage(model: string, u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | undefined, kind?: string) {
   if (!u) return;
   // input_tokens excludes cached reads/writes; count writes as input and reads as cached
-  logUsage({ provider: 'claude', model, input: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0, cached: u.cache_read_input_tokens ?? 0, kind });
+  const row = { provider: 'claude', model, input: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0, cached: u.cache_read_input_tokens ?? 0, kind };
+  logUsage(row);
+  // Guest lessons on the backup AI draw from a daily budget (CHALK_GUEST_BACKUP_USD_DAY).
+  if (als.getStore()?.guest) addGuestSpend(usd({ lesson_id: null, kind: kind ?? 'lesson', provider: 'claude', model, input_tokens: row.input, output_tokens: row.output, cached_tokens: row.cached, thinking_tokens: 0, tts_chars: 0 }));
 }
 
 let _client: Anthropic | null = null;

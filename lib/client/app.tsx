@@ -5,12 +5,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ClientConfig } from '../types';
 import { setServerTts, initSpeech } from '../player/voice';
 import { uuid } from './uuid';
+import { ADOPT_KEY } from './signin';
 import { InstallSheet, offerInstall } from '@/components/Install';
 import { usePathname, useRouter } from 'next/navigation';
 import { noteNavigation } from './back';
 import { perDay, refillIn } from '@/lib/client/refill';
 
-export interface Me { signedIn: boolean; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; freePerDay?: number; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null; setupWarn?: string | null }
+export interface Me { signedIn: boolean; guest?: boolean; guestLeft?: number; aiMode?: 'auto' | 'gemini' | 'claude'; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; freePerDay?: number; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null; setupWarn?: string | null }
 export interface ResumeItem { id: string; title: string; step: number; at?: string }
 
 interface AppCtx {
@@ -82,6 +83,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!sbRef.current) sbRef.current = createBrowserClient(config.supabaseUrl, config.supabaseKey);
     return sbRef.current;
   }, [config]);
+
+  // Guest sign-in, part 2: that Google account already had Chalk, so sign in to it now...
+  useEffect(() => {
+    if (!config || config.mode !== 'full') return;
+    const u = new URL(window.location.href);
+    if (u.searchParams.get('relink') !== '1') return;
+    const sb = supabase();
+    if (!sb) return;
+    const nx = u.searchParams.get('next') || '/';
+    const next = nx.startsWith('/') && !nx.startsWith('//') ? nx : '/';
+    sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}` } }).catch(() => {});
+  }, [config, supabase]);
+  // ...and once signed in, move the guest's lesson and progress into the account.
+  useEffect(() => {
+    if (!me?.signedIn) return;
+    let token: string | null = null;
+    try { token = localStorage.getItem(ADOPT_KEY); } catch { /* ignore */ }
+    if (!token) return;
+    try { localStorage.removeItem(ADOPT_KEY); } catch { /* ignore */ }
+    fetch('/api/guest/adopt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }) })
+      .then((r) => r.json()).then((j) => { if (j.moved > 0) toast('Your lesson is saved to your account.'); }).catch(() => {});
+  }, [me?.signedIn, toast]);
 
   const saveResume = useCallback((r: ResumeItem | null, lessonId?: string) => {
     const at = new Date().toISOString();

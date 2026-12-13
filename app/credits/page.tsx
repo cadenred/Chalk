@@ -119,6 +119,7 @@ function Credits() {
         )}
         <div className="payst" aria-live="polite">{status?.text}{status?.dots && <> <span className="dots"><i /><i /><i /></span></>}</div>
       </div>
+      <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 12 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>
       </>}
     </main>
   );

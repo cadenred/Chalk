@@ -7,6 +7,10 @@ export interface UsageScope {
   priority?: boolean;
   /** This lesson (or request) has switched to the backup AI. */
   backup?: boolean;
+  /** A guest's request: backup-AI spend counts toward the daily guest budget. */
+  guest?: boolean;
+  /** Owner's testing switch: always this AI, no switching. */
+  force?: 'gemini' | 'claude';
 }
 export const als = new AsyncLocalStorage<UsageScope>();
 

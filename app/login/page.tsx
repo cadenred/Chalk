@@ -4,10 +4,12 @@ import { Suspense, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { loginEmail, toE164 } from '@/lib/phone';
 import { GoogleG } from '@/components/GoogleG';
+import { AgreeLine } from '@/components/LegalPage';
+import { googleSignIn } from '@/lib/client/signin';
 
 /** Continue with Google. Owner numbers (and older phone accounts) can still use phone + password. */
 function Login() {
-  const { config, supabase, refreshMe } = useApp();
+  const { config, supabase, refreshMe, me } = useApp();
   const router = useRouter();
   const sp = useSearchParams();
   const next = sp.get('next') || '/';
@@ -24,11 +26,8 @@ function Login() {
     if (!sb) { setErr('Sign-in is not set up on this server yet.'); return; }
     setBusy(true); setErr('');
     const safe = next.startsWith('/') && !next.startsWith('//') ? next : '/';
-    const { error } = await sb.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(safe)}`, queryParams: { prompt: 'select_account' } },
-    });
-    if (error) { setBusy(false); setErr(error.message); }
+    const error = await googleSignIn(sb, safe, !!me?.guest);
+    if (error) { setBusy(false); setErr(error); }
   }
 
   async function go(e: React.FormEvent) {
@@ -70,7 +69,8 @@ function Login() {
       {!usePhone ? (
         <>
           <button className="btn pri gbtn" style={{ width: '100%', height: 52 }} onClick={google} disabled={busy}>{busy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
-          <p className="login-note">Chalk keeps your Google name, email and photo, plus the lessons and questions you make. Help lists everything.</p>
+          <p className="login-note">Chalk keeps your Google name, email and photo, plus the lessons and questions you make. The Privacy Policy lists everything.</p>
+          <AgreeLine />
         </>
       ) : (
         <>

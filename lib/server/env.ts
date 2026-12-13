@@ -42,6 +42,14 @@ export const env = {
   fakeAi: e('CHALK_FAKE_AI') === '1',
   freeLessons: parseInt(e('CHALK_FREE_LESSONS') || '2', 10),
   asksPerLesson: parseInt(e('CHALK_ASKS_PER_LESSON') || '10', 10),
+  // Guest mode: anyone can try one new lesson per phone per day without signing in.
+  guestOn: e('CHALK_GUEST') !== '0',
+  // Most guest lessons one network (IP) can start per day. Campus Wi-Fi shares IPs, so keep it generous.
+  guestPerIpDay: Math.max(1, parseInt(e('CHALK_GUEST_PER_IP_DAY') || '30', 10) || 30),
+  // Daily spend (USD, estimated from tokens) on the backup AI for guest lessons when the main AI is busy.
+  guestBackupUsdDay: Math.max(0, parseFloat(e('CHALK_GUEST_BACKUP_USD_DAY') || '2') || 0),
+  // Cloudflare Turnstile site key (public). Its secret key goes in Supabase, which checks the token.
+  turnstileSiteKey: e('NEXT_PUBLIC_TURNSTILE_SITE_KEY') || e('TURNSTILE_SITE_KEY'),
   wikimediaUA: e('WIKIMEDIA_USER_AGENT') || 'ChalkLessons/0.1 (https://github.com/; set WIKIMEDIA_USER_AGENT)',
 };
 
@@ -101,5 +109,7 @@ export function clientConfig(): ClientConfig {
     // Free new lessons per day (the field kept its old name).
     signupFree: env.freePerDay,
     paystackPublicKey: env.paystackPublic || undefined,
+    guest: mode === 'full' && aiOn && env.guestOn,
+    turnstileKey: mode === 'full' && env.turnstileSiteKey ? env.turnstileSiteKey : undefined,
   };
 }

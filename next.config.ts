@@ -26,15 +26,16 @@ const avatars = 'https://*.googleusercontent.com';
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ''}`,
+  // challenges.cloudflare.com: the invisible Turnstile bot check on guest lessons
+  `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com${dev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
   `img-src 'self' data: blob: ${images} ${avatars} ${supabase}`.trim(),
   `media-src 'self' data: blob: ${supabase}`.trim(),
-  `connect-src 'self' ${supabase} ${supabaseWs} ${images}${dev ? ' ws: http://localhost:*' : ''}`.trim(),
+  `connect-src 'self' ${supabase} ${supabaseWs} ${images} https://challenges.cloudflare.com${dev ? ' ws: http://localhost:*' : ''}`.trim(),
   "font-src 'self' data:",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
-  "frame-src 'none'",
+  "frame-src https://challenges.cloudflare.com",
   "frame-ancestors 'none'",
   "object-src 'none'",
   "base-uri 'self'",

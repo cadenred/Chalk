@@ -7,8 +7,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   if (mode !== 'full') return json({ signedIn: false, local: true, freeLessons: null, credits: null, adminOff: 'local' });
-  const u = await currentUser();
-  if (!u) return json({ signedIn: false, freeLessons: env.freePerDay, credits: 0 });
+  const u = await currentUser({ guests: true });
+  // Signed out, or a guest: whether this phone still has today's guest lesson.
+  if (!u || u.guest) return json({ signedIn: false, guest: !!u?.guest, guestLeft: env.guestOn ? await guestLeft(req) : 0, freeLessons: env.freePerDay, credits: 0 });
   // study/onboarded_at come from migration 0005; if it hasn't been run yet, read without them.
   const COLS = 'phone,email,free_lessons,credits,free_claimed,pass_until,pass_name';
   type Prof = { phone: string | null; email: string | null; free_lessons: number | null; credits: number | null; free_claimed: boolean | null; pass_until: string | null; pass_name: string | null; study?: string | null; onboarded_at?: string | null };
@@ -35,6 +36,8 @@ export async function GET(req: Request) {
     if (error) console.error('[chalk] claim', error);
     else if (typeof n === 'number' && n >= 0) welcome = n;
   }
+  // A guest who just signed in with Google is a full account now (ignored if migration 0010 isn't run).
+  admin().from('profiles').update({ guest: false }).eq('id', u.id).eq('guest', true).then(() => undefined, () => undefined);
   // Keep the owner's user list fresh: name and photo from Google, and when they were last here.
   const meta = u.meta || {};
   admin().from('profiles').update({ last_seen: new Date().toISOString(), ...(meta.name ? { name: meta.name } : {}), ...(meta.avatar ? { avatar_url: meta.avatar } : {}), ...(u.email ? { email: u.email } : {}) }).eq('id', u.id).then(() => undefined, () => undefined);
@@ -44,7 +47,7 @@ export async function GET(req: Request) {
   return json({
     signedIn: true, pass, phone: data?.phone ?? u.phone, email: u.email ?? data?.email ?? null,
     freeLessons: left ?? data?.free_lessons ?? 0, freePerDay: env.freePerDay, credits: data?.credits ?? 0, unlimited: u.owner, welcome,
-    name: meta.name ?? null, avatar: meta.avatar ?? null,
+    name: meta.name ?? null, avatar: meta.avatar ?? null, aiMode: u.owner ? u.aiMode : undefined,
     // Onboarding shows once, after the first sign-in.
     // On the login (app_metadata) first; an explicit reset (false) wins over an old profile date.
     onboard: u.onboarded === true ? false : u.onboarded === false ? true : !data?.onboarded_at,
@@ -53,4 +56,14 @@ export async function GET(req: Request) {
     // Setup hint for the Account screen: nobody is an owner because no owner is configured at all.
     adminOff: !u.owner && !env.ownerEmails.length && !env.ownerPhones.length ? 'no_owners' : null,
   });
+}
+
+/** 1 if this phone hasn't used today's guest lesson (or any free lesson) yet, else 0. */
+async function guestLeft(req: Request) {
+  const { device } = clientIds(req);
+  if (!device) return 1;
+  const day = new Date().toISOString().slice(0, 10);
+  const { data, error } = await admin().from('free_daily').select('used').eq('key', 'd:' + device).eq('day', day).maybeSingle();
+  if (error) return 1;
+  return (data?.used ?? 0) >= 1 ? 0 : 1;
 }

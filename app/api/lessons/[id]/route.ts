@@ -25,7 +25,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 async function load(id: string) {
   const l = await store.getLesson(id);
   if (!l) return fail(404, 'Lesson not found.');
-  const user = await currentUser();
+  const user = await currentUser({ guests: true });
   const isOwner = mode !== 'full' || (!!user && user.id === l.created_by);
   // app owners can open any lesson (failed, unfinished, hidden) from Admin to check it
   if (l.status !== 'complete' && !isOwner && !user?.owner) return fail(404, 'This lesson is still being written.');

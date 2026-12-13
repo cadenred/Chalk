@@ -5,7 +5,7 @@ import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
 import { LessonBody, parseBody } from '@/lib/server/schemas';
 import { REFUSED_MSG, moderate } from '@/lib/server/moderation';
 import { store } from '@/lib/server/store';
-import { admin, currentUser } from '@/lib/server/supabase';
+import { admin, clientIds, currentUser } from '@/lib/server/supabase';
 import { ABOUT, ABOUT_ID, DEMO, DEMO_ID, isAboutApp } from '@/lib/demo';
 
 export const dynamic = 'force-dynamic';
@@ -50,10 +50,27 @@ export async function POST(req: Request) {
     const id = await keepPrivate(await store.createLesson(query, null));
     return json({ id });
   }
-  const user = await currentUser();
+  const user = await currentUser({ guests: true });
   if (!user) return fail(401, 'Sign in to start a new lesson.');
   const limited = await rateLimit(req, 'lesson', LIMITS.lesson, user.id);
   if (limited) return limited;
+  if (user.guest) {
+    // Guest mode: one new lesson per phone per day (from the same allowance the phone's accounts use),
+    // and a generous cap per network. Library lessons stay free and unlimited.
+    if (!env.guestOn) return fail(401, 'Sign in to start a new lesson.');
+    const { ip, device } = clientIds(req);
+    const { data: g, error: ge } = await admin().rpc('use_guest_lesson', { p_user: user.id, p_device: device, p_ip: ip, p_ip_cap: env.guestPerIpDay });
+    if (ge) { console.error('[chalk] guest lesson (run migration 0010_guest.sql?)', ge.message); return fail(401, 'Sign in to start a new lesson.'); }
+    if (g !== 'free') return fail(402, `Sign in to keep going. You get ${env.freePerDay} free lesson${env.freePerDay === 1 ? '' : 's'} every day.`, 'guest_limit');
+    try {
+      const id = await keepPrivate(await store.createLesson(query, user.id, 'free'));
+      return json({ id, charged: 'free', guest: true });
+    } catch (e) {
+      await admin().rpc('refund_lesson', { p_user: user.id, p_kind: 'free' });
+      console.error('[chalk] create guest lesson', e);
+      return fail(500, 'Could not start the lesson.');
+    }
+  }
   if (user.owner) return json({ id: await keepPrivate(await store.createLesson(query, user.id, null)) });
   const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay, p_free: env.freePerDay });
   if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }

@@ -230,6 +230,10 @@ export interface ClientConfig {
   paystackPublicKey?: string;
   /** Free lessons a new account starts with. */
   signupFree?: number;
+  /** Guest mode is on: one new lesson per phone per day without signing in. */
+  guest?: boolean;
+  /** Cloudflare Turnstile site key for the invisible bot check on guest lessons. */
+  turnstileKey?: string;
 }
 
 export interface Profile {

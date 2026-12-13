@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   if (q.length < 2) return fail(400, 'Ask a question first.');
   if (isAboutApp(q)) return json({ about: true });
   // The check costs an AI call: only for signed-in people (in full mode), and rate limited.
-  const user = mode === 'full' ? await currentUser() : null;
+  const user = mode === 'full' ? await currentUser({ guests: true }) : null;
   if (mode === 'full' && !user) return json({ clear: true });
   const limited = await rateLimit(req, 'intent', LIMITS.intent, user?.id);
   if (limited) return json({ clear: true });

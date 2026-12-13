@@ -47,7 +47,7 @@ export class LiveStep {
   static from(step: Step) { const s = new LiveStep(step.index); s.step = step; s.complete = true; return s; }
 }
 
-const FINAL = ['401', '402', '404', '410', 'failed', 'refused', 'unfinished', 'busy', 'busy_upgrade', 'daily'];
+const FINAL = ['401', '402', '404', '410', 'failed', 'refused', 'unfinished', 'busy', 'busy_upgrade', 'busy_guest', 'guest_limit', 'daily'];
 function setErr(live: LiveStep, message: string, code: string) {
   if (live.quiet && !live.step.segs.length && !FINAL.includes(code)) { live.held = { message, code }; return; }
   live.error = message; live.errorCode = code;

@@ -36,11 +36,11 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   if (cached?.length) return ndjson(async (emit) => { cached.forEach((s) => emit({ type: 'seg', ...s })); emit({ type: 'end' }); });
   if (!aiOn) return fail(503, 'Explanations aren’t available right now.', 'no_ai');
   // A new explanation costs an AI call: signed-in people only (full mode), rate limited.
-  const user = mode === 'full' ? await currentUser() : null;
+  const user = mode === 'full' ? await currentUser({ guests: true }) : null;
   if (mode === 'full' && !user) return fail(401, 'Sign in to ask about this part.');
   const limited = await rateLimit(req, 'aside', LIMITS.aside, user?.id);
   if (limited) return limited;
-  await applyPriority({ userId: user?.id, owner: user?.owner }).catch(() => {});
+  await applyPriority({ userId: user?.id, owner: user?.owner, guest: user?.guest, aiMode: user?.aiMode }).catch(() => {});
   const mentions = body.mentions;
   return ndjson(async (emit, signal) => {
     const segs = await generateAside({

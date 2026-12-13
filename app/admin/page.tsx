@@ -267,6 +267,32 @@ function Payments() {
   );
 }
 
+/** Owner testing switch: which AI writes your own lessons, questions, Explain and Simpler. Nobody else is affected. */
+function AiSwitch() {
+  const { toast } = useApp();
+  const [v, setV] = useState<{ mode: string; gemini: boolean; claude: boolean } | null>(null);
+  useEffect(() => { fetch('/api/admin/ai', { cache: 'no-store' }).then((r) => r.json()).then((j) => { if (j.mode) setV(j); }).catch(() => {}); }, []);
+  if (!v) return null;
+  const pick = async (mode: string) => {
+    const r = await fetch('/api/admin/ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { toast(j.error || 'Could not change it.'); return; }
+    setV({ ...v, mode });
+    toast(mode === 'auto' ? 'Your lessons: Gemini, then Claude when busy.' : mode === 'gemini' ? 'Your lessons: Gemini only.' : 'Your lessons: Claude Haiku only.');
+  };
+  const opts: [string, string, boolean][] = [['auto', 'Auto', true], ['gemini', 'Gemini only', v.gemini], ['claude', 'Claude only', v.claude]];
+  return (
+    <div className="adm-pad">
+      <p className="muted" style={{ margin: '14px 0 0', fontSize: 13 }}>AI for your own lessons (testing; nobody else is affected)</p>
+      <div className="seg" role="radiogroup" aria-label="AI for your own lessons" style={{ marginTop: 8 }}>
+        {opts.map(([k, label, ok]) => (
+          <button key={k} role="radio" aria-checked={v.mode === k} className={v.mode === k ? 'sel' : ''} disabled={!ok} onClick={() => pick(k)}>{label}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function Admin() {
   const { me } = useApp();
   const [tab, setTab] = useKept<'users' | 'payments' | 'library' | 'costs'>('tab', 'users');
@@ -276,6 +302,7 @@ export default function Admin() {
       <div className="bar"><b>Admin</b>{me?.unlimited && <Link href="/welcome?preview=1&step=0" className="adm-preview" onClick={keepScroll}>Preview onboarding</Link>}</div>
       {!me ? null : !me.unlimited ? <p className="muted adm-pad">Owners only.</p> : (
         <>
+          <AiSwitch />
           <div className="seg adm-tabs" role="tablist">
             {(['users', 'payments', 'library', 'costs'] as const).map((k) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'sel' : ''} onClick={() => setTab(k)}>{k === 'users' ? 'Users' : k === 'payments' ? 'Payments' : k === 'library' ? 'Library' : 'Costs'}</button>

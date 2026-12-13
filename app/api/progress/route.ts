@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 /** Latest unfinished lesson for "Resume" across devices. */
 export async function GET() {
   if (mode !== 'full') return json({ item: null });
-  const u = await currentUser();
+  const u = await currentUser({ guests: true });
   if (!u) return json({ item: null });
   const sb = await userClient();
   const { data } = await sb.from('progress').select('lesson_id,title,step,updated_at').not('step', 'is', null).order('updated_at', { ascending: false }).limit(1);
@@ -19,7 +19,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   if (mode !== 'full') return json({ ok: true });
-  const u = await currentUser();
+  const u = await currentUser({ guests: true });
   if (!u) return json({ ok: false });
   const limited = await rateLimit(req, 'progress', LIMITS.progress, u.id);
   if (limited) return limited;

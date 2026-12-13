@@ -13,6 +13,9 @@ export async function GET(req: Request) {
   const back = (path: string) => NextResponse.redirect(new URL(path, url.origin));
   if (mode !== 'full') return back('/');
   const err = url.searchParams.get('error_description') || url.searchParams.get('error');
+  // A guest tried to link a Google account that already has Chalk: sign in to that account instead
+  // (Home does it at once), and the guest's lesson moves across afterwards.
+  if (err && (url.searchParams.get('error_code') === 'identity_already_exists' || /already (linked|exists|registered)/i.test(err))) return back(`/?relink=1&next=${encodeURIComponent(next)}`);
   if (err) return back(`/login?err=${encodeURIComponent(err.slice(0, 160))}&next=${encodeURIComponent(next)}`);
   if (!code) return back(`/login?next=${encodeURIComponent(next)}`);
   const sb = await userClient();

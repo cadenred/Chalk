@@ -14,6 +14,9 @@ import { HelpButton } from './Help';
 import { Icon } from './Icon';
 import { OutlineSheet } from './OutlineSheet';
 import { useBack } from '@/lib/client/back';
+import { googleSignIn } from '@/lib/client/signin';
+import { GoogleG } from './GoogleG';
+import { AgreeLine } from './LegalPage';
 
 const sub = (s: string) => s.split(/_(\w+)/).map((p, i) => (i % 2 ? <sub key={i}>{p}</sub> : p));
 
@@ -45,7 +48,18 @@ function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
 }
 
 export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean; startAt: number }) {
-  const { config, me, toast, saveResume } = useApp();
+  const { config, me, toast, saveResume, supabase } = useApp();
+  // Guests: sign in with Google, keeping this lesson (their guest login is linked to the Google account).
+  const [gBusy, setGBusy] = useState(false);
+  const fpd = config?.signupFree ?? 2;
+  const perDayText = `${fpd} free lesson${fpd === 1 ? '' : 's'}`;
+  const signIn = async () => {
+    const sb = supabase();
+    if (!sb) { router.push('/login?next=' + encodeURIComponent(location.pathname)); return; }
+    setGBusy(true);
+    const err = await googleSignIn(sb, location.pathname, !!me?.guest);
+    if (err) { setGBusy(false); toast(err); }
+  };
   const router = useRouter();
   const back = useBack(); // to wherever they opened the lesson from (Admin, Library, Home…)
   const svgRef = useRef<SVGSVGElement>(null);
@@ -353,11 +367,23 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                 <>
                   <h3>That&rsquo;s the lesson</h3>
                   {card.live && <p>{meta?.hidden ? 'This topic stays private, so it isn\u2019t added to the public library.' : 'It\u2019s saved to the library, so anyone who asks the same thing can watch it free.'}</p>}
+                  {me?.guest ? (
+                    <>
+                      <p>Sign in to keep this lesson and get {perDayText} every day.</p>
+                      <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 6 }} onClick={signIn} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
+                      <AgreeLine style={{ marginTop: 6 }} />
+                      <div className="row">
+                        <button className="btn" onClick={() => P()?.jump(0)}>Watch again</button>
+                        <button className="btn" onClick={() => router.push('/library')}>Library</button>
+                      </div>
+                    </>
+                  ) : (
                   <div className="row">
                     <button className="btn" onClick={share}>Share</button>
                     <button className="btn" onClick={() => P()?.jump(0)}>Watch again</button>
                     <button className="btn pri" onClick={() => router.push('/?new=1')}>Ask a follow-up</button>
                   </div>
+                  )}
                 </>
               )}
               {!needStart && card?.kind === 'error' && (
@@ -368,8 +394,10 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   {card.step != null ? (
                     <div className="row">
                       {card.code === 'busy_upgrade' && <button className="btn pri" onClick={() => router.push('/credits')}>Upgrade</button>}
-                      <button className={card.code === 'busy_upgrade' ? 'btn' : 'btn pri'} onClick={() => P()?.retryStep(card.step!)}>Retry step {card.step + 1}</button>
-                      {card.step > 0 && card.code !== 'busy_upgrade' && <button className="btn" onClick={() => P()?.seek(card.step! - 1, 0)}>Replay step {card.step}</button>}
+                      {(card.code === 'busy_guest' || card.code === 'guest_limit') && <button className="btn pri" onClick={signIn} disabled={gBusy}>{gBusy ? 'One moment…' : 'Sign in'}</button>}
+                      {(card.code === 'busy_guest' || card.code === 'guest_limit') && <button className="btn" onClick={() => router.push('/library')}>Library</button>}
+                      {card.code !== 'busy_guest' && card.code !== 'guest_limit' && <button className={card.code === 'busy_upgrade' ? 'btn' : 'btn pri'} onClick={() => P()?.retryStep(card.step!)}>Retry step {card.step + 1}</button>}
+                      {card.step > 0 && !['busy_upgrade', 'busy_guest', 'guest_limit'].includes(card.code) && <button className="btn" onClick={() => P()?.seek(card.step! - 1, 0)}>Replay step {card.step}</button>}
                       <button className="btn" onClick={() => router.push('/')}>Home</button>
                     </div>
                   ) : (
@@ -399,7 +427,8 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   <div className="row">
                     <button className="btn" onClick={() => P()?.dismissAsk()}>Back to lesson</button>
                     {card.code === 'busy_upgrade' && <button className="btn pri" onClick={() => router.push('/credits')}>Upgrade</button>}
-                    <button className={card.code === 'busy_upgrade' ? 'btn' : 'btn pri'} onClick={() => P()?.retryAsk()}>Ask again</button>
+                    {(card.code === 'busy_guest' || card.code === 'guest_limit') && <button className="btn pri" onClick={signIn} disabled={gBusy}>{gBusy ? 'One moment…' : 'Sign in'}</button>}
+                    {card.code !== 'guest_limit' && <button className={card.code === 'busy_upgrade' || card.code === 'busy_guest' ? 'btn' : 'btn pri'} onClick={() => P()?.retryAsk()}>Ask again</button>}
                   </div>
                 </>
               )}

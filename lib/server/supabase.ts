@@ -29,7 +29,13 @@ export async function userClient() {
   });
 }
 
-export interface SessionUser { id: string; phone: string | null; email: string | null; owner: boolean; meta?: { name?: string; avatar?: string }; onboarded?: boolean; study?: string | null }
+export interface SessionUser {
+  id: string; phone: string | null; email: string | null; owner: boolean; meta?: { name?: string; avatar?: string }; onboarded?: boolean; study?: string | null;
+  /** A guest (Supabase anonymous sign-in) trying Chalk without an account. Only returned with { guests: true }. */
+  guest?: boolean;
+  /** Owner's testing switch in Admin: which AI writes their own lessons. */
+  aiMode?: 'auto' | 'gemini' | 'claude';
+}
 
 /** True if this E.164 number is in OWNER_PHONES. */
 export function isOwnerPhone(phone: string | null | undefined) {
@@ -37,13 +43,22 @@ export function isOwnerPhone(phone: string | null | undefined) {
   return !!d && env.ownerPhones.includes(d);
 }
 
-/** The signed-in user, or null. In local mode there are no accounts. */
-export async function currentUser(): Promise<SessionUser | null> {
+/**
+ * The signed-in user, or null. In local mode there are no accounts.
+ * Guests (anonymous sign-ins) count as signed out unless the caller asks for them with { guests: true },
+ * so every account-only feature (payments, history, Admin, deleting an account) stays closed to them.
+ */
+export async function currentUser(opts?: { guests?: boolean }): Promise<SessionUser | null> {
   if (mode !== 'full') return null;
   try {
     const sb = await userClient();
     const { data } = await sb.auth.getUser();
     if (!data.user) return null;
+    if (data.user.is_anonymous) {
+      if (!opts?.guests) return null;
+      setUsageUser(data.user.id);
+      return { id: data.user.id, phone: null, email: null, owner: false, guest: true };
+    }
     setUsageUser(data.user.id);
     // app_metadata is only writable with the secret key, so users can't change their own phone (or owner status).
     const phone = (data.user.app_metadata?.phone as string | undefined) ?? data.user.phone ?? null;
@@ -57,7 +72,8 @@ export async function currentUser(): Promise<SessionUser | null> {
     const nm = String(um.full_name || um.name || '').slice(0, 120) || undefined;
     const av = String(um.avatar_url || um.picture || '').slice(0, 500) || undefined;
     const am = (data.user.app_metadata || {}) as Record<string, unknown>;
-    return { id: data.user.id, phone, email, owner, meta: { name: nm, avatar: av }, onboarded: am.onboarded === true ? true : am.onboarded === false ? false : undefined, study: typeof am.study === 'string' ? am.study : null };
+    const aiMode = owner && ['gemini', 'claude'].includes(String(am.ai_mode)) ? (am.ai_mode as 'gemini' | 'claude') : 'auto';
+    return { id: data.user.id, phone, email, owner, aiMode, meta: { name: nm, avatar: av }, onboarded: am.onboarded === true ? true : am.onboarded === false ? false : undefined, study: typeof am.study === 'string' ? am.study : null };
   } catch {
     return null;
   }

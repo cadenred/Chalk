@@ -4,6 +4,7 @@ import { backupOn, mode } from './env';
 import { lessonOnBackup } from './ai';
 import { admin } from './supabase';
 import { als } from './usage-scope';
+import { guestBudgetLeft } from './guest-budget';
 
 export async function hasPriority(userId: string | null | undefined, owner?: boolean, charge?: string | null) {
   if (mode !== 'full' || owner) return true;
@@ -13,11 +14,17 @@ export async function hasPriority(userId: string | null | undefined, owner?: boo
   return !!data?.pass_until && new Date(data.pass_until).getTime() > Date.now();
 }
 
-/** Marks the current request as priority (when it is), and keeps a lesson that already switched on the backup AI. */
-export async function applyPriority(opts: { userId?: string | null; owner?: boolean; charge?: string | null; lessonId?: string }) {
+/**
+ * Marks the current request as priority (when it is), keeps a lesson that already switched on the backup AI,
+ * and applies the owner's testing switch. Guests get the backup while today's guest budget lasts.
+ */
+export async function applyPriority(opts: { userId?: string | null; owner?: boolean; charge?: string | null; lessonId?: string; guest?: boolean; aiMode?: 'auto' | 'gemini' | 'claude' }) {
   const s = als.getStore();
-  if (!s || !backupOn) return;
-  s.priority = await hasPriority(opts.userId, opts.owner, opts.charge).catch(() => false);
+  if (!s) return;
+  if (opts.owner && opts.aiMode && opts.aiMode !== 'auto') s.force = opts.aiMode;
+  if (opts.guest) s.guest = true;
+  if (!backupOn) return;
+  s.priority = opts.guest ? await guestBudgetLeft().catch(() => false) : await hasPriority(opts.userId, opts.owner, opts.charge).catch(() => false);
   if (s.priority && opts.lessonId) s.backup = lessonOnBackup(opts.lessonId) || (await usedBackup(opts.lessonId));
 }
 
@@ -29,7 +36,8 @@ async function usedBackup(lessonId: string) {
 }
 
 /** What a learner sees when the AI is busy. Free learners hear that pass holders keep going (only true when a backup is set up). */
-export function busyLine(priority: boolean | undefined) {
+export function busyLine(priority: boolean | undefined, guest?: boolean) {
+  if (guest) return { message: 'Chalk is very busy right now. Sign in to keep going, or watch a lesson from the library.', code: 'busy_guest' };
   if (backupOn && !priority) return { message: 'Chalk is busy right now. Pass holders get priority, so their lessons keep going.', code: 'busy_upgrade' };
   return { message: 'Chalk is very busy right now. Please try again in a little while.', code: 'busy' };
 }

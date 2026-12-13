@@ -79,6 +79,9 @@ export function HelpSheet() {
         {config?.help && (
           <a className="btn pri wa" href={`/api/help/whatsapp?screen=${encodeURIComponent(path)}`}>Talk to us on WhatsApp</a>
         )}
+        <p style={{ fontSize: 13, color: 'var(--dim)', textAlign: 'center', marginTop: 16 }}>
+          <a href="/privacy" style={{ textDecoration: 'underline' }}>Privacy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a> · <a href="/refunds" style={{ textDecoration: 'underline' }}>Refunds</a>
+        </p>
       </div>
     </>
   );

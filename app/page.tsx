@@ -9,7 +9,10 @@ import { startListening, type Listening } from '@/lib/client/mic';
 import { unlockAudio } from '@/lib/player/voice';
 import { isAboutApp } from '@/lib/about';
 import { GoogleG } from '@/components/GoogleG';
+import { AgreeLine } from '@/components/LegalPage';
 import { refillIn } from '@/lib/client/refill';
+import { googleSignIn } from '@/lib/client/signin';
+import { turnstileToken } from '@/lib/client/turnstile';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
 
@@ -22,7 +25,7 @@ function Home() {
   const [q, setQ] = useState(sp.get('q') || '');
   const [hit, setHit] = useState<Hit | null>(null);
   const [listening, setListening] = useState(false);
-  const [sheet, setSheet] = useState<{ text: string; clarify?: Clarify } | null>(null);
+  const [sheet, setSheet] = useState<{ text: string; clarify?: Clarify; guest?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [signIn, setSignIn] = useState<string | null>(null); // the question waiting for sign-in
   const [gBusy, setGBusy] = useState(false);
@@ -60,7 +63,11 @@ function Home() {
     if (config && !config.ai) { toast('New lessons aren’t available right now. The library still works.'); return; }
     if (config?.mode === 'full') {
       const m = me ?? (await refreshMe());
-      if (!m?.signedIn) { setSignIn(text); return; } // sign in right here, then carry on with this question
+      if (!m?.signedIn) {
+        // Guest mode: one new lesson per phone per day without signing in. After that, sign in right here.
+        if (config.guest && (m?.guestLeft ?? 0) > 0) { setSheet({ text, guest: true }); return; }
+        setSignIn(text); return;
+      }
       // Show the confirm sheet now; the meaning check runs while it's open.
       setSheet({ text });
       intent(text).then((c) => { if (c) setSheet((s) => (s && s.text === text ? { text, clarify: c } : s)); });
@@ -82,11 +89,8 @@ function Home() {
     try { if (text) sessionStorage.setItem('chalk_pending_q', text); } catch { /* ignore */ }
     // "Log in" (no question) comes back to Home; new accounts still go through onboarding first.
     const next = text ? '/?go=1&q=' + encodeURIComponent(text) : '/';
-    const { error } = await sb.auth.signInWithOAuth({
-      provider: 'google',
-      options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(next)}`, queryParams: { prompt: 'select_account' } },
-    });
-    if (error) { setGBusy(false); toast(error.message); }
+    const error = await googleSignIn(sb, next, !!me?.guest);
+    if (error) { setGBusy(false); toast(error); }
   }
 
   // Back from sign-in as a returning account: carry straight on with the question they asked.
@@ -113,12 +117,25 @@ function Home() {
     } catch { return null; }
   }
 
+  // A guest's first lesson: make a private guest login first (silently; an invisible bot check if it's set up).
+  async function guestLogin() {
+    if (me?.guest) return true;
+    const sb = supabase();
+    if (!sb) return false;
+    const captchaToken = config?.turnstileKey ? await turnstileToken(config.turnstileKey) : null;
+    const { error } = await sb.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined);
+    if (error) { console.warn('[chalk] guest', error.message); return false; }
+    return true;
+  }
+
   async function start(text: string) {
     setBusy(true);
     unlockAudio();
     try {
+      if (sheet?.guest && !(await guestLogin())) { setSheet(null); setSignIn(text); return; }
       const r = await fetch('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) });
       const j = await r.json().catch(() => ({ error: `The server had a problem (error ${r.status}).` }));
+      if (j.code === 'guest_limit') { refreshMe(); setSignIn(text); return; }
       if (r.status === 402) { router.push('/credits?wall=1'); return; }
       if (r.status === 401) { router.push('/login?next=' + encodeURIComponent('/?q=' + text)); return; }
       if (!r.ok) { toast(j.error || 'Could not start that lesson.'); return; }
@@ -159,10 +176,12 @@ function Home() {
     if (!config || !me) return <main className="screen home" aria-busy="true" />;
     // "Try it free" on the landing page lets anyone use the search bar; sign-in comes with the first question.
     const localIn = typeof window !== 'undefined' && localStorage.getItem('chalk_local_in') === '1';
-    if (!me.signedIn && !localIn) return <Landing />;
+    if (!me.signedIn && !me.guest && !localIn) return <Landing />;
   }
 
   const has = !!q.trim();
+  const fpd = config?.signupFree ?? 2;
+  const perDayText = `${fpd} free lesson${fpd === 1 ? '' : 's'}`;
   const left = me?.unlimited ? Infinity : me?.freeLessons ?? 0, credits = me?.credits ?? 0;
   const local = config?.mode !== 'full';
   const canStart = local || !!me?.unlimited || !!me?.pass || left > 0 || credits > 0;
@@ -195,10 +214,11 @@ function Home() {
           <div className="scrim" onClick={() => !gBusy && setSignIn(null)} />
           <div className="sheet" role="dialog" aria-label="Sign in">
             <div className="grab" />
-            <h3 className="hand">Sign in to start this lesson</h3>
+            <h3 className="hand">{me?.guest || (config?.guest && me?.guestLeft === 0) ? 'Sign in to keep going' : 'Sign in to start this lesson'}</h3>
             <p className="muted">&ldquo;{signIn}&rdquo;</p>
-            <p className="muted">It&rsquo;s free with your Google account, and you get free lessons every day. Chalk keeps your Google name, email and photo for your account.</p>
+            <p className="muted">{me?.guest ? `Sign in to keep your lesson and get ${perDayText} every day.` : `It\u2019s free with your Google account, and you get ${perDayText} every day.`} Chalk keeps your Google name, email and photo for your account.</p>
             <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 14 }} onClick={() => google(signIn)} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
+            <AgreeLine />
           </div>
         </>
       )}
@@ -223,15 +243,16 @@ function Home() {
             ) : (
               <>
                 <h3>&ldquo;{sheet.text}&rdquo;</h3>
-                <p className="muted">{note}</p>
+                <p className="muted">{sheet.guest ? (hit ? 'This one is already in the library, free to watch. Or try a new lesson of your own, no sign-in needed.' : 'Your free try. No sign-in needed.') : note}</p>
                 <div className="row">
-                  <button className="btn" onClick={() => setSheet(null)}>Cancel</button>
-                  {canStart ? (
+                  {sheet.guest && hit ? <button className="btn" onClick={() => router.push(`/l/${hit.id}`)}>Watch it free</button> : <button className="btn" onClick={() => setSheet(null)}>Cancel</button>}
+                  {canStart || sheet.guest ? (
                     <button className="btn pri" disabled={busy} onClick={() => start(sheet.text)}>{busy ? 'Starting…' : 'Start lesson'}</button>
                   ) : (
                     <button className="btn pri" onClick={() => router.push('/credits?wall=1')}>Top up</button>
                   )}
                 </div>
+                {sheet.guest && <AgreeLine style={{ marginTop: 12 }} />}
               </>
             )}
           </div>

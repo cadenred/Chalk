@@ -6,7 +6,7 @@ import { env, fairUseDay, mode } from '@/lib/server/env';
 import { GenError, runStep } from '@/lib/server/generate';
 import { LIBRARY_CACHE, fail, ndjson, stepLines } from '@/lib/server/http';
 import { store, type LessonRow } from '@/lib/server/store';
-import { admin, currentUser } from '@/lib/server/supabase';
+import { admin, clientIds, currentUser } from '@/lib/server/supabase';
 import type { Line } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +42,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
 
   const lesson = await store.getLesson(id);
   if (!lesson) return fail(404, 'Lesson not found.');
-  const user = await currentUser();
+  const user = await currentUser({ guests: true });
   const isOwner = mode !== 'full' || (!!user && user.id === lesson.created_by);
   if (lesson.status !== 'complete' && !isOwner && !user?.owner) return fail(404, 'This lesson is still being written.');
   if (lesson.hidden && !isOwner && !user?.owner) return fail(404, 'Lesson not found.');
@@ -71,7 +71,14 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
     if (idx !== 0) return fail(410, 'This lesson could not be written.', 'failed');
     // The failed try was refunded, so a retry uses a lesson again (otherwise every retry
     // that fails would hand back another free lesson).
-    if (mode === 'full' && lesson.created_by && !user?.owner && !lesson.charge) {
+    if (mode === 'full' && lesson.created_by && user?.guest && !lesson.charge) {
+      // a guest's retry uses their one guest lesson again
+      const { ip, device } = clientIds(req);
+      const { data: g, error } = await admin().rpc('use_guest_lesson', { p_user: user.id, p_device: device, p_ip: ip, p_ip_cap: env.guestPerIpDay });
+      if (error || g !== 'free') return fail(402, `Sign in to keep going. You get ${env.freePerDay} free lesson${env.freePerDay === 1 ? '' : 's'} every day.`, 'guest_limit');
+      await store.updateLesson(lesson.id, { charge: 'free' });
+      lesson.charge = 'free';
+    } else if (mode === 'full' && lesson.created_by && !user?.owner && !lesson.charge) {
       const { data: charge, error } = await admin().rpc('use_lesson', { p_user: lesson.created_by, p_cap: fairUseDay, p_free: env.freePerDay });
       if (error) return fail(500, 'Could not check your balance.');
       if (charge === 'cap') return fail(429, `You've made ${fairUseDay} new lessons today. More tomorrow, and the library is always free.`, 'daily');
@@ -109,7 +116,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
   return ndjson(async (emit, signal) => {
     emit({ type: 'stage', stage: idx === 0 && !lesson.outline ? 'read' : 'step' });
     // pass holders and the owner may switch to the backup AI if the main one is busy
-    await applyPriority({ userId: lesson.created_by, owner: !!user?.owner, charge: lesson.charge, lessonId: lesson.id }).catch((e) => console.error('[chalk] priority', e));
+    await applyPriority({ userId: lesson.created_by, owner: !!user?.owner, charge: lesson.charge, lessonId: lesson.id, guest: !!user?.guest, aiMode: user?.aiMode }).catch((e) => console.error('[chalk] priority', e));
     try {
       await runStep(lesson as LessonRow, idx, emit, signal);
       emit({ type: 'end' });
@@ -134,7 +141,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
       const st = (e as { status?: number })?.status;
       const busy = !!(e as { busy?: boolean })?.busy || st === 429 || st === 529;
       const charged = idx === 0 && mode === 'full' && !!lesson.charge;
-      if (busy) { const b = busyLine(als.getStore()?.priority); emit({ type: 'error', message: `${b.message}${charged ? ' This lesson wasn’t counted.' : ''}`, code: b.code }); }
+      if (busy) { const b = busyLine(als.getStore()?.priority, !!als.getStore()?.guest && !als.getStore()?.priority); emit({ type: 'error', message: `${b.message}${charged ? ' This lesson wasn’t counted.' : ''}`, code: b.code }); }
       else emit({ type: 'error', message: `Something went wrong writing this step. Try again.${charged ? ' This lesson wasn’t counted.' : ''}`, code: 'gen' });
     }
   }, req);

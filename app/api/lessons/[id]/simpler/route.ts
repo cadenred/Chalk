@@ -30,11 +30,11 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   if (cached?.length) return ndjson(async (emit) => { cached.forEach((s) => emit({ type: 'seg', ...s })); emit({ type: 'end' }); });
   if (!aiOn) return fail(503, 'A simpler version isn’t available right now.', 'no_ai');
   // A new version costs an AI call: signed-in people only (full mode), rate limited.
-  const user = mode === 'full' ? await currentUser() : null;
+  const user = mode === 'full' ? await currentUser({ guests: true }) : null;
   if (mode === 'full' && !user) return fail(401, 'Sign in for a simpler version.');
   const limited = await rateLimit(req, 'aside', LIMITS.aside, user?.id);
   if (limited) return limited;
-  await applyPriority({ userId: user?.id, owner: user?.owner }).catch(() => {});
+  await applyPriority({ userId: user?.id, owner: user?.owner, guest: user?.guest, aiMode: user?.aiMode }).catch(() => {});
   return ndjson(async (emit, signal) => {
     const segs = await generateAside({
       kind: 'simpler', emit, signal, storeAudioUnder: `${id}/aside/simpler-${idx}`,
