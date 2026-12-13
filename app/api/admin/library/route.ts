@@ -34,11 +34,17 @@ export async function GET(req: Request) {
     c.last = Math.max(c.last, new Date(s.started_at).getTime());
     prog.set(s.lesson_id, c);
   }
+  // Which AI wrote each lesson (the backup takes over for pass holders when the main one is busy).
+  const lids = data.map((l) => l.id);
+  const { data: use } = lids.length ? await admin().from('usage_log').select('lesson_id,provider').eq('kind', 'lesson').in('lesson_id', lids) : { data: [] };
+  const ai = new Map<string, Set<string>>();
+  for (const u of (use || []) as { lesson_id: string; provider: string }[]) { const set = ai.get(u.lesson_id) || new Set<string>(); set.add(u.provider); ai.set(u.lesson_id, set); }
+  const aiName = (id: string) => { const set = ai.get(id); if (!set?.size) return null; const g = set.has('gemini'), c = set.has('claude'); return g && c ? 'Gemini, then Claude backup' : c ? 'Claude' : g ? 'Gemini' : [...set].join(', '); };
   return json({ lessons: data.map((l) => {
     const p = prog.get(l.id);
     const last = Math.max(p?.last || 0, new Date(l.created_at).getTime());
     // "writing" only while someone is actually watching it get written; abandoned ones are "unfinished"
     const state = l.status === 'generating' ? (Date.now() - last < 15 * 60_000 ? 'writing' : 'unfinished') : l.status;
-    return { ...l, state, written: l.status === 'complete' ? l.step_count ?? 0 : p?.ready ?? 0, by: l.created_by ? who.get(l.created_by) ?? 'Someone' : null };
+    return { ...l, ai: aiName(l.id), state, written: l.status === 'complete' ? l.step_count ?? 0 : p?.ready ?? 0, by: l.created_by ? who.get(l.created_by) ?? 'Someone' : null };
   }) });
 }

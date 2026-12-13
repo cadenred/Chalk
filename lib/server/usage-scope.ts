@@ -1,7 +1,13 @@
 import 'server-only';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-export interface UsageScope { kind: string; lessonId?: string | null; userId?: string | null }
+export interface UsageScope {
+  kind: string; lessonId?: string | null; userId?: string | null;
+  /** Pass holder or owner: may use the backup AI when the main one is busy. */
+  priority?: boolean;
+  /** This lesson (or request) has switched to the backup AI. */
+  backup?: boolean;
+}
 export const als = new AsyncLocalStorage<UsageScope>();
 
 /** Run `fn` with AI/voice usage attributed to this lesson and kind (covers streams started inside it). */

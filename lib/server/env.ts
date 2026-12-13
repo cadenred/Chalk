@@ -47,12 +47,15 @@ export const env = {
 
 /** "full" needs Supabase with a secret key. Anything less runs in local mode (file store, no auth, no credits). */
 export const mode: 'full' | 'local' = env.supabaseUrl && env.supabaseKey && env.supabaseSecret ? 'full' : 'local';
-/** Which brain writes lessons. CHALK_AI=claude|gemini; if unset, Claude when its key is set, else Gemini when its key is set. */
+/** Which brain writes lessons. CHALK_AI=claude|gemini; if unset, Gemini when its key is set, else Claude. */
 export const provider: 'claude' | 'gemini' = (() => {
   const p = e('CHALK_AI').toLowerCase();
   if (p === 'gemini' || p === 'claude') return p;
-  return !env.anthropicKey && env.geminiKey ? 'gemini' : 'claude';
+  return env.geminiKey ? 'gemini' : 'claude';
 })();
+/** Backup brain for pass holders and the owner when Gemini is out of quota or down: Claude, if its key is set. */
+export const backupModel = e('CHALK_BACKUP_MODEL') || 'claude-haiku-5-5';
+export const backupOn = provider === 'gemini' && !!env.anthropicKey && !env.fakeAi;
 export const aiOn = env.fakeAi || (provider === 'gemini' ? !!env.geminiKey : !!env.anthropicKey);
 
 export interface Plan { id: string; kind: 'pass' | 'pack'; name: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }

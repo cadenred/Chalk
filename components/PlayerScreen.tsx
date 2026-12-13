@@ -367,8 +367,9 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   {card.detail && <p className="small detail">{card.detail}</p>}
                   {card.step != null ? (
                     <div className="row">
-                      <button className="btn pri" onClick={() => P()?.retryStep(card.step!)}>Retry step {card.step + 1}</button>
-                      {card.step > 0 && <button className="btn" onClick={() => P()?.seek(card.step! - 1, 0)}>Replay step {card.step}</button>}
+                      {card.code === 'busy_upgrade' && <button className="btn pri" onClick={() => router.push('/credits')}>Upgrade</button>}
+                      <button className={card.code === 'busy_upgrade' ? 'btn' : 'btn pri'} onClick={() => P()?.retryStep(card.step!)}>Retry step {card.step + 1}</button>
+                      {card.step > 0 && card.code !== 'busy_upgrade' && <button className="btn" onClick={() => P()?.seek(card.step! - 1, 0)}>Replay step {card.step}</button>}
                       <button className="btn" onClick={() => router.push('/')}>Home</button>
                     </div>
                   ) : (
@@ -397,7 +398,8 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   <p className="small detail">{card.message}</p>
                   <div className="row">
                     <button className="btn" onClick={() => P()?.dismissAsk()}>Back to lesson</button>
-                    <button className="btn pri" onClick={() => P()?.retryAsk()}>Ask again</button>
+                    {card.code === 'busy_upgrade' && <button className="btn pri" onClick={() => router.push('/credits')}>Upgrade</button>}
+                    <button className={card.code === 'busy_upgrade' ? 'btn' : 'btn pri'} onClick={() => P()?.retryAsk()}>Ask again</button>
                   </div>
                 </>
               )}

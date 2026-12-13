@@ -1,8 +1,31 @@
 import 'server-only';
 import Anthropic from '@anthropic-ai/sdk';
-import { env, provider } from './env';
+import { backupModel, backupOn, env, provider } from './env';
 import { geminiQuick, geminiStream } from './gemini';
 import { logUsage } from './usage';
+import { als } from './usage-scope';
+
+/** Lessons that switched to the backup AI on this server instance (the usage log covers other instances). */
+const onBackup = new Set<string>();
+export const lessonOnBackup = (id: string) => onBackup.has(id);
+
+const isBusy = (e: unknown) => !!(e as { busy?: boolean })?.busy;
+
+/** Gemini first; when it's out of quota or down, pass holders and the owner quietly get Claude instead. */
+async function withBackup<T>(main: () => Promise<T>, backup: () => Promise<T>, started: () => boolean): Promise<T> {
+  const s = als.getStore();
+  if (provider !== 'gemini') return main();
+  if (s?.backup && backupOn) return backup();
+  try {
+    return await main();
+  } catch (e) {
+    if (!isBusy(e) || !backupOn || !s?.priority || started()) throw e;
+    console.warn(`[chalk] main AI busy (${e instanceof Error ? e.message : e}); switching ${s.lessonId ? `lesson ${s.lessonId}` : 'this request'} to the backup AI`);
+    s.backup = true;
+    if (s.lessonId && s.kind === 'lesson') onBackup.add(s.lessonId);
+    return backup();
+  }
+}
 
 function claudeUsage(model: string, u: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | undefined, kind?: string) {
   if (!u) return;
@@ -35,7 +58,12 @@ export async function streamWithTools(opts: {
   onText: (delta: string) => void;
   signal?: AbortSignal;
 }) {
-  if (provider === 'gemini') return geminiStream(opts);
+  let sent = false;
+  const o = { ...opts, onText: (d: string) => { sent = true; opts.onText(d); } };
+  await withBackup<unknown>(() => (provider === 'gemini' ? geminiStream(o) : claudeStream(o)), () => claudeStream({ ...o, model: backupModel }), () => sent);
+}
+
+async function claudeStream(opts: Parameters<typeof streamWithTools>[0]) {
   const messages = [...opts.messages];
   const tools = opts.tools ?? [];
   for (let turn = 0; turn < 4; turn++) {
@@ -78,7 +106,10 @@ export async function streamWithTools(opts: {
 
 /** One-shot JSON-ish text reply. */
 export async function quickText(opts: { model: string; system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; kind?: string }) {
-  if (provider === 'gemini') return geminiQuick(opts);
+  return withBackup(() => (provider === 'gemini' ? geminiQuick(opts) : claudeQuick(opts)), () => claudeQuick({ ...opts, model: backupModel }), () => false);
+}
+
+async function claudeQuick(opts: Parameters<typeof quickText>[0]) {
   const msg = await claude().messages.create({
     model: opts.model,
     max_tokens: opts.maxTokens ?? 4000,

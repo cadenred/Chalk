@@ -1,5 +1,7 @@
 import { staticLesson } from '@/lib/demo';
 import { usageScope } from '@/lib/server/usage';
+import { als } from '@/lib/server/usage-scope';
+import { applyPriority, busyLine } from '@/lib/server/priority';
 import { env, fairUseDay, mode } from '@/lib/server/env';
 import { GenError, runStep } from '@/lib/server/generate';
 import { LIBRARY_CACHE, fail, ndjson, stepLines } from '@/lib/server/http';
@@ -106,6 +108,8 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
 
   return ndjson(async (emit, signal) => {
     emit({ type: 'stage', stage: idx === 0 && !lesson.outline ? 'read' : 'step' });
+    // pass holders and the owner may switch to the backup AI if the main one is busy
+    await applyPriority({ userId: lesson.created_by, owner: !!user?.owner, charge: lesson.charge, lessonId: lesson.id }).catch((e) => console.error('[chalk] priority', e));
     try {
       await runStep(lesson as LessonRow, idx, emit, signal);
       emit({ type: 'end' });
@@ -130,7 +134,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
       const st = (e as { status?: number })?.status;
       const busy = !!(e as { busy?: boolean })?.busy || st === 429 || st === 529;
       const charged = idx === 0 && mode === 'full' && !!lesson.charge;
-      if (busy) emit({ type: 'error', message: `Chalk is very busy right now. Please try again in a little while.${charged ? ' This lesson wasn’t counted.' : ''}`, code: 'busy' });
+      if (busy) { const b = busyLine(als.getStore()?.priority); emit({ type: 'error', message: `${b.message}${charged ? ' This lesson wasn’t counted.' : ''}`, code: b.code }); }
       else emit({ type: 'error', message: `Something went wrong writing this step. Try again.${charged ? ' This lesson wasn’t counted.' : ''}`, code: 'gen' });
     }
   }, req);

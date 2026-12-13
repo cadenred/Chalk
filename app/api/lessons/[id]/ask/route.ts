@@ -1,5 +1,6 @@
 import { generateAside } from '@/lib/server/asides';
 import { usageScope } from '@/lib/server/usage';
+import { applyPriority } from '@/lib/server/priority';
 import { aiOn, env, mode } from '@/lib/server/env';
 import { fail, ndjson } from '@/lib/server/http';
 import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
@@ -42,10 +43,12 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
     }
     if (!user.owner && (count ?? 0) >= cap) return fail(429, cap > env.asksPerLesson ? "That's a lot of questions on one lesson. Start a follow-up lesson to keep going." : `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
     await admin().from('questions').insert({ user_id: user.id, lesson_id: id, question });
+    await applyPriority({ userId: user.id, owner: user.owner }).catch(() => {});
   }
   else {
     const limited = await rateLimit(req, 'ask', LIMITS.ask);
     if (limited) return limited;
+    await applyPriority({}).catch(() => {});
   }
   const said = body.said;
   return ndjson(async (emit, signal) => {

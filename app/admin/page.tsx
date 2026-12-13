@@ -27,10 +27,10 @@ const keepScroll = () => { try { sessionStorage.setItem('adm_scroll', String(win
 
 interface U {
   id: string; name: string | null; email: string | null; phone: string | null; avatar_url: string | null;
-  created_at: string; last_seen: string | null; free_lessons: number; credits: number; pass_until: string | null; pass_name: string | null; lessons: number;
+  created_at: string; last_seen: string | null; free_lessons: number; net_signups?: number; credits: number; pass_until: string | null; pass_name: string | null; lessons: number;
   paid_pesewas?: number; paid_count?: number;
 }
-interface L { id: string; title: string | null; query: string; status: string; plays?: number; step_count: number | null; created_at: string; by?: string | null; charge?: string | null; usd?: number; state?: string; written?: number; hidden?: boolean; hidden_reason?: string | null; error?: string | null }
+interface L { id: string; title: string | null; query: string; status: string; plays?: number; step_count: number | null; created_at: string; by?: string | null; charge?: string | null; usd?: number; state?: string; written?: number; hidden?: boolean; hidden_reason?: string | null; error?: string | null; ai?: string | null }
 interface Pay { reference: string; amount_pesewas: number; credits: number; pass_days: number; pass_name: string | null; provider: string; status: string; created_at: string }
 interface Detail { user: U; lessons: L[]; questions: number; payments: Pay[]; totalUsd: number; onboarded?: boolean | null }
 
@@ -105,7 +105,7 @@ function Users() {
           <li key={u.id}>
             <button className="adm-user" onClick={() => show(u.id)}>
               <Avatar u={u} />
-              <span className="adm-main"><b>{u.name || u.email || u.phone || 'No name'}</b><span>{u.email || u.phone || ''}</span><span>{plan(u)}</span><span className={u.paid_pesewas ? 'adm-paid' : ''}>{paidLine(u)}</span></span>
+              <span className="adm-main"><b>{u.name || u.email || u.phone || 'No name'}</b><span>{u.email || u.phone || ''}</span><span>{plan(u)}</span><span className={u.paid_pesewas ? 'adm-paid' : ''}>{paidLine(u)}</span>{!!u.net_signups && <span title="New phones that signed up from the same network within a day. Shown only; nobody's free lessons are reduced.">Busy network · {u.net_signups} new phones in a day</span>}</span>
               <span className="adm-side"><b>{u.lessons}</b><span>lessons</span><span>{ago(u.last_seen)}</span></span>
             </button>
           </li>
@@ -196,7 +196,7 @@ function Library() {
               <Link href={`/l/${l.id}`} className="adm-main" onClick={keepScroll}>
                 <b>{l.title || l.query}</b>
                 <span>{l.by || 'Unknown'} · {day(l.created_at)}{l.charge ? ` · paid with ${l.charge}` : ''}</span>
-                <span>{stateLine(l)} · {l.plays ?? 0} plays</span>
+                <span>{stateLine(l)} · {l.plays ?? 0} plays{l.ai ? ` · ${l.ai}` : ''}</span>
                 {l.hidden && <span className="adm-paid">Not in library · {l.hidden_reason === 'sensitive' ? 'sensitive topic' : 'hidden by you'}</span>}
                 {l.error && l.state !== 'complete' && <span title={l.error}>Why: {l.error}</span>}
               </Link>

@@ -32,7 +32,7 @@ export type Card =
   | { kind: 'break'; long: boolean }
   | { kind: 'end'; live: boolean }
   | { kind: 'error'; message: string; code: string; step?: number; detail?: string }
-  | { kind: 'askfail'; question: string; message: string }
+  | { kind: 'askfail'; question: string; message: string; code?: string }
   | { kind: 'unfinished'; message: string; step: number };
 
 export interface OutlineRow { idx: number; chapter: number; chapterTitle: string; title: string; state: 'cur' | 'done' | 'ready' | 'prep'; secs?: number }
@@ -651,7 +651,7 @@ export class Player {
         if (question && c !== '401' && c !== '402') {
           this.aside = null; this.b.closePanel();
           this.asideResume = resumeAfter;
-          this.set({ asideLabel: null, caption: '', card: { kind: 'askfail', question, message: m } });
+          this.set({ asideLabel: null, caption: '', card: { kind: 'askfail', question, message: m, code: c } });
           this.refresh();
           return;
         }
