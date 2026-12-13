@@ -9,6 +9,9 @@ import { als } from './usage-scope';
 const onBackup = new Set<string>();
 export const lessonOnBackup = (id: string) => onBackup.has(id);
 
+/** Helper jobs go to Claude when it's set up as the backup (see quickText). */
+export const helpersOnClaude = backupOn;
+
 const isBusy = (e: unknown) => !!(e as { busy?: boolean })?.busy;
 
 /** Gemini first; when it's out of quota or down, pass holders and the owner quietly get Claude instead. */
@@ -105,7 +108,12 @@ async function claudeStream(opts: Parameters<typeof streamWithTools>[0]) {
 }
 
 /** One-shot JSON-ish text reply. */
-export async function quickText(opts: { model: string; system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; kind?: string }) {
+export async function quickText(opts: { model: string; system: string; content: Anthropic.ContentBlockParam[] | string; maxTokens?: number; effort?: 'low' | 'medium' | 'high'; kind?: string; helper?: boolean }) {
+  // Small helper jobs (safety check, question check, finding parts in a photo) run on Claude when its key
+  // is set, so Gemini's free allowance is kept for lesson steps. If Claude fails, Gemini still answers.
+  if (opts.helper && helpersOnClaude) {
+    try { return await claudeQuick({ ...opts, model: backupModel }); } catch (e) { console.warn('[chalk] helper on backup AI failed, using main AI', e instanceof Error ? e.message : e); return geminiQuick(opts); }
+  }
   return withBackup(() => (provider === 'gemini' ? geminiQuick(opts) : claudeQuick(opts)), () => claudeQuick({ ...opts, model: backupModel }), () => false);
 }
 

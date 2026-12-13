@@ -26,7 +26,7 @@ export async function checkIntent(query: string): Promise<Clarify | null> {
   }
   try {
     const text = await Promise.race([
-      quickText({ model: env.quickModel, system: SYSTEM, content: `Request: ${q}`, maxTokens: 400, effort: 'low', kind: 'intent' }),
+      quickText({ model: env.quickModel, system: SYSTEM, content: `Request: ${q}`, maxTokens: 400, effort: 'low', kind: 'intent', helper: true }),
       new Promise<string>((res) => setTimeout(() => res(''), 3500)),
     ]);
     const j = parseJsonLine(text.replace(/^[^{]*/, '').replace(/[^}]*$/, ''));

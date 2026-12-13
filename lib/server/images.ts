@@ -6,7 +6,7 @@ import type { ImageEl, ImageRegion, ImageSource } from '../types';
 import { cleanArtist, creditLine } from '../credit';
 import { allowedImage, safeLink } from '../imagehosts';
 import { aiOn, env, provider } from './env';
-import { parseJsonLine, quickText } from './ai';
+import { helpersOnClaude, parseJsonLine, quickText } from './ai';
 
 export interface FoundImage { url: string; width: number; height: number; credit: string; sourceUrl: string; source: ImageSource }
 
@@ -111,12 +111,13 @@ async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean;
   }
   if (!parts.length || !aiOn) return { ok: true, boxes: {} };
   // Gemini is trained to give boxes as [ymin, xmin, ymax, xmax] scaled to 0..1000; ask in its own format.
-  if (provider === 'gemini') {
+  if (provider === 'gemini' && !helpersOnClaude) {
     const text = await quickText({
       model: env.lessonModel,
       maxTokens: 1500,
       effort: 'low',
       kind: 'image',
+    helper: true,
       system: 'You locate parts of objects in images for a teaching app. Reply with one JSON object and nothing else.',
       content: [
         { type: 'image', source: { type: 'url', url: img.url } },
@@ -138,6 +139,7 @@ async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean;
     maxTokens: 1500,
     effort: 'low',
     kind: 'image',
+    helper: true,
     system: 'You locate parts of objects in images for a teaching app. Reply with one JSON object and nothing else.',
     content: [
       { type: 'image', source: { type: 'url', url: img.url } },
