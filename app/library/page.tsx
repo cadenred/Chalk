@@ -23,6 +23,9 @@ export default function Library() {
   const [q, setQ] = useState('');
   const [items, setItems] = useState<Item[] | null>(null);
   const [offline, setOffline] = useState(false);
+  // the board drawings come in the app's current light or dark colours
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  useEffect(() => { setTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'); }, []);
   const all = useRef<Item[]>([]);
   const { me } = useApp();
   // What they study (from onboarding) puts matching lessons first when browsing; search keeps its own order.
@@ -69,7 +72,8 @@ export default function Library() {
                   <span className="lc-m">{[l.step_count ? `${l.step_count} steps` : '', mins(l.duration_s)].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className="lc-p" aria-hidden="true">
-                  {l.cover ? <img src={l.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { const im = e.currentTarget as HTMLImageElement; im.style.display = 'none'; (im.nextElementSibling as HTMLElement | null)?.remove(); }} /> : null}
+                  <img src={l.cover || `/api/lessons/${encodeURIComponent(l.id)}/cover?t=${theme}`} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className={l.cover ? '' : 'drawn'}
+                    onError={(e) => { const im = e.currentTarget as HTMLImageElement; if (l.cover && !im.dataset.fb) { im.dataset.fb = '1'; im.className = 'drawn'; im.src = `/api/lessons/${encodeURIComponent(l.id)}/cover?t=${theme}`; (im.nextElementSibling as HTMLElement | null)?.remove(); return; } im.style.display = 'none'; }} />
                   {l.cover && l.cover_credit && <small className="lc-cr">{l.cover_credit}</small>}
                 </span>
               </Link>

@@ -608,3 +608,7 @@ html.kb .listen.typed { position: fixed; bottom: calc(var(--kb, 0px) + 10px); z-
 html.kb body { padding-bottom: var(--kb, 0px); }
 html.kb .sheet { scroll-padding-bottom: 24px; }
 html.kb .player { bottom: var(--kb, 0px); } /* lesson cards with a text box (rating note, report, "what happened") stay above the keyboard */
+.lc-p img.drawn { object-fit: contain; }
+/* Pages that scroll: a solid band behind the floating + and ? buttons, so cards and text scroll under it instead of under the buttons */
+.page::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: calc(78px + env(safe-area-inset-top)); background: var(--bg); z-index: 12; pointer-events: none; }
+.page > .bar { position: sticky; top: 0; z-index: 13; }

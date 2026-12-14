@@ -98,29 +98,36 @@ export async function findImages(q: string): Promise<FoundImage[]> {
  */
 export async function findPhoto(q: string): Promise<FoundImage | null> {
   if (env.fakeAi && process.env.CHALK_FAKE_IMAGE) return (await findImages(q))[0] ?? null;
-  const bad = /\b(map|diagram|logo|chart|graph|scheme|schematic|icon|flag|coat of arms|seal|svg|plan|drawing|table|text|page|scan|document|manuscript|stamp|screenshot|desk|office|workstation|setup|poster|banner|sign|label|collage)\b/i;
-  const good = (i: FoundImage) => i.width >= i.height * 1.15 && i.width >= 640 && !bad.test(`${i.source.title || ''} ${i.url}`);
+  const bad = /\b(map|diagram|logo|chart|graph|scheme|schematic|icon|flag|coat of arms|seal|svg|plan|drawing|table|text|page|scan|document|manuscript|stamp|screenshot|poster|banner|sign|label|collage)\b/i;
+  // a paid app can't use NonCommercial or NoDerivatives licences
+  const good = (i: FoundImage) => i.width >= i.height * 1.1 && i.width >= 640 && !bad.test(`${i.source.title || ''} ${i.url}`) && !/\b(NC|ND)\b|noncommercial|noderiv/i.test(i.source.license || '');
   const safe = (list: FoundImage[]) => list.filter((i) => allowedImage(i.url)).map((i) => ({ ...i, sourceUrl: safeLink(i.sourceUrl) || '', source: { ...i.source, url: safeLink(i.source.url) } }));
   const wiki = async (t: string) => (await wikimedia(t, true)).filter((i) => /\.jpe?g/i.test(i.url));
-  const words = q.trim().split(/\s+/);
-  const short = words.length > 2 ? words.slice(0, 2).join(' ') : '';
-  // Best first: Commons' featured pictures, then its quality images, then any photo; Openverse last.
-  const tries = [
-    `${q} incategory:"Featured_pictures_on_Wikimedia_Commons"`,
-    `${q} incategory:"Quality_images"`,
-    ...(short ? [`${short} incategory:"Featured_pictures_on_Wikimedia_Commons"`, `${short} incategory:"Quality_images"`] : []),
-    q.trim(),
-    ...(short ? [short] : []),
-  ];
-  const all = [
-    ...tries.map((t) => wiki(t).then(safe).catch(() => [] as FoundImage[])),
-    openverse(q, true).then(safe).catch(() => [] as FoundImage[]),
-  ];
-  for (const pr of all) {
-    const pick = (await pr).find(good);
-    if (pick) return pick;
-  }
+  // Commons' quality-rated photos first, then any photo; Openverse last
+  const tries = [`${q} incategory:"Quality_images"`, q.trim()];
+  const all = [...tries.map((t) => wiki(t).then(safe).catch(() => [] as FoundImage[])), openverse(q, true).then(safe).catch(() => [] as FoundImage[])];
+  const seen = new Set<string>();
+  const cands: FoundImage[] = [];
+  for (const pr of all) for (const i of (await pr).filter(good)) if (!seen.has(i.url) && cands.length < 4) { seen.add(i.url); cands.push(i); }
+  // only a photo that really shows the thing: the small AI looks at each candidate
+  for (const c of cands) if (await showsSubject(c, q)) return c;
   return null;
+}
+
+/** Does this photo plainly show the subject (not a metaphor, not something nearby)? Asked of the small AI, which can see it. */
+async function showsSubject(img: FoundImage, subject: string): Promise<boolean> {
+  if (!aiOn || env.fakeAi) return true;
+  try {
+    const text = await within(quickText({
+      model: env.quickModel, maxTokens: 60, effort: 'low', kind: 'image', helper: true,
+      system: 'You check pictures for a study app. Reply with JSON only.',
+      content: [
+        { type: 'image', source: { type: 'url', url: img.url } },
+        { type: 'text', text: `Is the main subject of this photo clearly and literally ${JSON.stringify(subject)}, so a student would recognise it at a glance? Not a symbol, metaphor or something merely related. Reply {"yes": true} or {"yes": false}.` },
+      ],
+    }), 8000, '');
+    return parseJsonLine(text.replace(/^[^{]*/, '').replace(/[^}]*$/, ''))?.yes === true;
+  } catch { return false; }
 }
 
 /** Resolve with the promise, or with the fallback after ms milliseconds, whichever comes first. */

@@ -39,15 +39,15 @@ export async function expandQuery(q: string): Promise<string[]> {
 
 /** Related words for a finished lesson (for search), and a short photo search for its library card. */
 export async function lessonTags(title: string, query: string, outline: Outline | null): Promise<{ tags: string; photo: string }> {
-  if (!aiOn || env.fakeAi) return { tags: clean(`${title} ${query}`), photo: title };
+  if (!aiOn || env.fakeAi) return { tags: clean(`${title} ${query}`), photo: '' };
   const steps = outline ? outline.chapters.flatMap((c) => [c.title, ...c.steps]).join('; ') : '';
   const text = await quickText({ model: env.quickModel, kind: 'intent', helper: true, maxTokens: 300, effort: 'low',
-    system: 'For this lesson give: "tags", 15 to 25 search words (its school subject and field, broader and narrower topics, key terms, everyday ways a student might ask for it); and "photo", 2 to 4 plain English words for a striking, cinematic photograph that clearly stands for the topic: one strong subject, dramatic light, minimal and uncluttered, the kind of image on a film poster or magazine cover (for example "power lines sunset" for electricity, "server room lights" for database design, "night market lanterns" for marketing, "anatomical heart sculpture" for the heart, "lightning storm" for static electricity). Never office scenes, desks, computers on desks, people posing, screenshots, diagrams or text. No abstract words. Reply with JSON only: {"tags":["..."],"photo":"..."}',
+    system: 'For this lesson give: "tags", 15 to 25 search words (its school subject and field, broader and narrower topics, key terms, everyday ways a student might ask for it); and "photo": ONLY if the lesson is about a concrete physical thing you could point a camera at (an animal, plant, body organ, machine, instrument, building, place, food, material), its plain name in 1 to 3 words, exactly that thing and nothing symbolic (for example "human heart", "multimeter", "baobab tree", "Kumasi Kejetia market"); otherwise "" (ideas, methods, maths, software, databases, theories, processes, soft skills all get ""). Reply with JSON only: {"tags":["..."],"photo":"..."}',
     content: `Title: ${title}\nAsked: ${query}\nSteps: ${steps}`.slice(0, 2500) });
   const j = parseJsonLine(text.replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
   const tags = (Array.isArray(j?.tags) ? (j!.tags as unknown[]) : []).map((t) => clean(String(t))).filter(Boolean).slice(0, 30).join(', ');
-  const photo = typeof j?.photo === 'string' ? clean(j.photo).split(/\s+/).slice(0, 5).join(' ') : '';
-  return { tags, photo: photo || title };
+  const photo = typeof j?.photo === 'string' ? clean(j.photo).split(/\s+/).slice(0, 4).join(' ') : '';
+  return { tags, photo };
 }
 
 /** The first picture shown in the lesson, with its credit. */
@@ -61,12 +61,11 @@ export function lessonImage(steps: Step[]): { url: string; credit: string | null
 /** Kept for older callers: just the first picture's address. */
 export function coverOf(steps: Step[]): string | null { return lessonImage(steps)?.url ?? null; }
 
-/** A library card picture: a colourful photo of the topic; else the first picture in the lesson; else none (the card draws a chalk icon). */
-export async function pickCover(photo: string, steps: Step[]): Promise<{ cover: string | null; cover_credit: string | null }> {
+/** A library card photo, only for physical things and only one the small AI confirmed shows it. Otherwise none: the card shows the lesson's own board drawing. */
+export async function pickCover(photo: string, _steps?: Step[]): Promise<{ cover: string | null; cover_credit: string | null }> {
+  void _steps;
   const p = photo ? await findPhoto(photo).catch(() => null) : null;
-  if (p) return { cover: p.url, cover_credit: p.credit };
-  const im = lessonImage(steps);
-  return { cover: im?.url ?? null, cover_credit: im?.credit ?? null };
+  return p ? { cover: p.url, cover_credit: p.credit } : { cover: null, cover_credit: null };
 }
 
 /**

@@ -1,5 +1,5 @@
 import 'server-only';
-import { coverOf, lessonTags, pickCover } from './meaning';
+import { lessonTags, pickCover } from './meaning';
 /* Step generation: Claude writes JSON lines; we normalise shapes (circuits via
  * elkjs, images via Commons + vision), voice each segment with Google TTS, and
  * stream the result to the player while the model is still writing. */
@@ -293,8 +293,8 @@ export async function runStep(lesson: LessonRow, idx: number, emit: (l: Line) =>
       await store.updateLesson(lesson.id, { status: 'complete', duration_s: dur, completed_at: new Date().toISOString() });
       // search words and a cover picture for the library (small AI, no embedding allowance used)
       if (!lesson.hidden) {
-        const meta = await lessonTags(outline!.title, lesson.query, outline).catch(() => ({ tags: '', photo: outline!.title }));
-        const cover = await pickCover(meta.photo, steps).catch(() => ({ cover: coverOf(steps), cover_credit: null }));
+        const meta = await lessonTags(outline!.title, lesson.query, outline).catch(() => ({ tags: '', photo: '' }));
+        const cover = await pickCover(meta.photo).catch(() => ({ cover: null, cover_credit: null }));
         await store.updateLesson(lesson.id, { tags: meta.tags || null, ...cover, cover_at: new Date().toISOString() }).catch(() =>
           store.updateLesson(lesson.id, { tags: meta.tags || null, cover: cover.cover }).catch(() => {})); // before migration 0015
       }
