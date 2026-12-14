@@ -25,7 +25,7 @@ export default function MyLessons() {
   const list = (items || []).filter((i) => (tab === 'open' ? i.open : i.done && !i.open));
   const href = (i: Item) => (i.open ? `/l/${encodeURIComponent(i.id)}?step=${i.step ?? 0}${i.frac > 0.03 ? `&at=${i.frac.toFixed(2)}` : ''}${i.writing ? '&live=1' : ''}` : `/l/${encodeURIComponent(i.id)}`);
   return (
-    <main className="screen page" aria-label="My lessons">
+    <main className="screen page wide" aria-label="My lessons">
       <Menu />
       <div className="bar"><b>My lessons</b></div>
       <div className="seg adm-seg" role="tablist" aria-label="Which lessons">

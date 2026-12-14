@@ -16,7 +16,7 @@ export function AdminShell({ children, title }: { children: ReactNode; title?: s
   const path = usePathname();
   const cur = NAV.filter(([h]) => (h === '/admin' ? path === '/admin' : path.startsWith(h))).pop()?.[0];
   return (
-    <main className="screen page adm" aria-label="Admin">
+    <main className="screen page wide adm" aria-label="Admin">
       <Menu />
       <div className="bar"><b>{title || 'Admin'}</b></div>
       {!me ? null : !me.unlimited ? <p className="muted adm-pad">Owners only.</p> : (

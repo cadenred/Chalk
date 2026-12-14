@@ -366,10 +366,19 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
   .ld-hero .ld-ghost { display: inline-block; padding: 0 0 0 22px; }
   .ld-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 34px; }
   .ld-steps li { flex-direction: column; gap: 10px; padding: 0; }
-  .ld-two { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
+  .ld-two { display: block; }
   .ld-end .ld-cta { min-width: 300px; }
   .ld-sec { padding-top: 72px; }
 }
+/* desktop: lists, library and admin fill the window up to a readable width; text pages (Account, Plans, Help, legal) stay narrow */
+@media (min-width: 1100px) {
+  .screen.wide, .screen.home { max-width: min(1160px, 100%); }
+  .screen.wide.page { padding-left: 32px; padding-right: 32px; }
+  .libcards { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .landing { max-width: 1200px; }
+}
+@media (min-width: 900px) { .faq { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; align-items: start; } .faq li { margin-top: 0; } }
+@media (min-width: 1500px) { .libcards { grid-template-columns: repeat(3, 1fr); } }
 @media (min-width: 960px) {
   .ld-heroWrap { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 64px; align-items: center; min-height: calc(100vh - 84px); padding-bottom: 30px; }
   .ld-hero { padding: 0; }
@@ -380,7 +389,7 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 }
 /* player: board on the left, captions and controls in a column on the right */
 @media (min-width: 1000px) and (min-aspect-ratio: 5/4) {
-  .player { max-width: 1280px; display: grid; grid-template-columns: minmax(0, 1fr) 380px;
+  .player { max-width: min(1440px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) 400px;
     grid-template-rows: 64px auto 1fr auto auto auto auto;
     grid-template-areas: "head head" "prog prog" "board ." "board aside" "board cap" "board status" "board ctrl"; }
   .phead { grid-area: head; padding: 0 20px; }
@@ -418,6 +427,16 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 .plan .tag { justify-self: start; font-size: 11px; font-weight: 600; letter-spacing: .02em; background: var(--on-silver); color: var(--chalk); border-radius: 999px; padding: 3px 10px; margin-bottom: 6px; }
 html[data-theme="light"] .plan .tag { color: #f6f6f6; background: #161617; }
 html[data-theme="light"] .plan.rec .tag { background: #f6f6f6; color: #161617; }
+
+.plan .more { margin-top: 10px; display: grid; gap: 6px; font-size: 14px; line-height: 1.45; text-align: left; background: rgba(127,127,127,.14); border-radius: 16px; padding: 12px 14px; font-weight: 400; }
+.plan .more b { font-weight: 600; }
+.plan.rec .more { background: rgba(127,127,127,.18); }
+.plan { cursor: pointer; transition: background .15s, box-shadow .15s; }
+.plan:focus-visible { outline: 0; box-shadow: 0 0 0 3px rgba(127,127,127,.55); }
+@media (hover: hover) {
+  .plan:not(.rec):hover { background: var(--surface2); }
+  .plan.rec:hover { box-shadow: 0 16px 38px rgba(0,0,0,.34); }
+}
 .plannote { margin: 10px 4px 14px; font-size: 13px; color: var(--sub); text-align: center; }
 .paysp { margin-bottom: 30px; }
 .ld-price .plans { margin-top: 16px; }

@@ -54,7 +54,7 @@ export default function Library() {
     return () => { clearTimeout(t); ctl.abort(); };
   }, [q]);
   return (
-    <main className="screen page" aria-label="Library">
+    <main className="screen page wide" aria-label="Library">
       <Menu />
       <div className="bar"><b>Library</b></div>
       <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by topic, or just describe it" aria-label="Search lessons" />
