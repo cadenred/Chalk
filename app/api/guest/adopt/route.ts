@@ -1,5 +1,5 @@
 import { fail, json } from '@/lib/server/http';
-import { admin, currentUser } from '@/lib/server/supabase';
+import { admin, currentUser, hashId } from '@/lib/server/supabase';
 import { readGuestToken } from '@/lib/server/guest-token';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +25,12 @@ export async function POST(req: Request) {
   for (const p of (prog || []) as Record<string, unknown>[]) {
     await admin().from('progress').upsert({ ...p, user_id: u.id }, { onConflict: 'user_id,lesson_id', ignoreDuplicates: true }).then(() => undefined, () => undefined);
   }
+  // one person: their guest visits and watching move over, and Admin shows them as a converted guest
+  await admin().from('visits').update({ user_id: u.id }).eq('user_id', gid).then(() => undefined, () => undefined);
+  await admin().from('watch_events').update({ user_id: u.id, viewer: 'u:' + hashId(u.id) }).eq('user_id', gid).then(() => undefined, () => undefined);
+  await admin().from('feedback').update({ user_id: u.id }).eq('user_id', gid).then(() => undefined, () => undefined);
+  const { data: had } = await admin().from('profiles').select('guest').eq('id', gid).maybeSingle();
+  if (had?.guest || moved?.length) await admin().from('profiles').update({ was_guest: true, converted_at: new Date().toISOString() }).eq('id', u.id).is('converted_at', null).then(() => undefined, () => undefined);
   await admin().auth.admin.deleteUser(gid).then(() => undefined, (e) => console.warn('[chalk] delete guest', e));
   return json({ moved: moved?.length ?? 0 });
 }

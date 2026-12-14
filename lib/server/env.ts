@@ -44,12 +44,14 @@ export const env = {
   asksPerLesson: parseInt(e('CHALK_ASKS_PER_LESSON') || '10', 10),
   // Guest mode: anyone can try one new lesson per phone per day without signing in.
   guestOn: e('CHALK_GUEST') !== '0',
-  // Most guest lessons one network (IP) can start per day. Campus Wi-Fi shares IPs, so keep it generous.
-  guestPerIpDay: Math.max(1, parseInt(e('CHALK_GUEST_PER_IP_DAY') || '30', 10) || 30),
+  // Most guest lessons one network (IP) can start per day. Mobile carriers (CGNAT) and campus Wi-Fi put many strangers on one IP, so this is a bot-level ceiling only.
+  guestPerIpDay: Math.max(1, parseInt(e('CHALK_GUEST_PER_IP_DAY') || '300', 10) || 300),
   // Daily spend (USD, estimated from tokens) on the backup AI for guest lessons when the main AI is busy.
   guestBackupUsdDay: Math.max(0, parseFloat(e('CHALK_GUEST_BACKUP_USD_DAY') || '2') || 0),
   // Cloudflare Turnstile site key (public). Its secret key goes in Supabase, which checks the token.
   turnstileSiteKey: e('NEXT_PUBLIC_TURNSTILE_SITE_KEY') || e('TURNSTILE_SITE_KEY'),
+  // Library lessons with at least this many thumbs down (and more downs than ups) are hidden until the owner restores them.
+  hideDowns: Math.max(1, parseInt(e('CHALK_HIDE_DOWNS') || '3', 10) || 3),
   wikimediaUA: e('WIKIMEDIA_USER_AGENT') || 'ChalkLessons/0.1 (https://github.com/; set WIKIMEDIA_USER_AGENT)',
 };
 

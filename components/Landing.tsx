@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { mark } from '@/lib/client/funnel';
 import { useApp } from '@/lib/client/app';
 import { Icon } from './Icon';
 import { Plans } from './Plans';
@@ -52,7 +53,9 @@ export function Landing() {
   const plans = config?.plans || [];
 
   // Straight to the search bar. The first lesson needs no sign-in (guest mode); sign-in comes after.
+  useEffect(() => { mark('landing'); }, []);
   function tryIt() {
+    mark('try');
     setBusy(true);
     try { localStorage.setItem('chalk_local_in', '1'); } catch { /* private mode */ }
     location.href = '/?new=1';

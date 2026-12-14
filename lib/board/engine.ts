@@ -4,6 +4,7 @@
 import { creditLine, imageSource } from '../credit';
 import { allowedImage } from '../imagehosts';
 import katex from 'katex';
+import { looksLikeTex, repairTex, texToPlain } from '../tex';
 import type { BoardEl, Cmd, ImageEl, TextEl } from '../types';
 import { BOARD_H, BOARD_W } from '../types';
 import { Hand } from './hand';
@@ -228,6 +229,48 @@ export class BoardEngine {
     this.drawn.add(id);
     this.autoDraw(inst);
     this.fitHome(inst);
+    if (!inst) this.follow(g);
+  }
+
+  /* When something is drawn outside what the camera shows (zoomed in, or past the edge), move to it:
+   * pan if it fits at this zoom; if it's bigger, show the whole thing for a moment, then go back to working zoom. */
+  private offView: { x: number; y: number; width: number; height: number } | null = null;
+  private followT = 0;
+  private follow(g: SVGGElement) {
+    let r: DOMRect;
+    try { r = g.getBBox(); } catch { return; }
+    if (!r.width && !r.height) return;
+    const v = this.view, m = 2;
+    if (r.x >= v.x - m && r.y >= v.y - m && r.x + r.width <= v.x + v.w + m && r.y + r.height <= v.y + v.h + m) return;
+    const o = this.offView;
+    this.offView = o ? { x: Math.min(o.x, r.x), y: Math.min(o.y, r.y), width: Math.max(o.x + o.width, r.x + r.width) - Math.min(o.x, r.x), height: Math.max(o.y + o.height, r.y + r.height) - Math.min(o.y, r.y) } : { x: r.x, y: r.y, width: r.width, height: r.height };
+    clearTimeout(this.followT);
+    // wait a beat: a map or a circuit draws many parts in a row
+    this.followT = window.setTimeout(() => this.followNow(), 220);
+  }
+  private followNow() {
+    const b = this.offView;
+    this.offView = null;
+    if (!b) return;
+    const H = this.home, v = this.view, pad = 14 * (v.w / H.w);
+    const atHome = Math.abs(v.w - H.w) < 1 && Math.abs(v.h - H.h) < 1;
+    if (atHome) return; // fitHome already widened the resting view
+    const clampX = (x: number, w: number) => Math.max(H.x, Math.min(H.x + H.w - w, x));
+    const clampY = (y: number, h: number) => Math.max(H.y, Math.min(H.y + H.h - h, y));
+    if (b.width + pad * 2 <= v.w && b.height + pad * 2 <= v.h) {
+      // fits at this zoom: slide just enough to bring it in
+      const x = b.x - pad < v.x ? b.x - pad : b.x + b.width + pad > v.x + v.w ? b.x + b.width + pad - v.w : v.x;
+      const y = b.y - pad < v.y ? b.y - pad : b.y + b.height + pad > v.y + v.h ? b.y + b.height + pad - v.h : v.y;
+      this.animateView({ x: clampX(x, v.w), y: clampY(y, v.h), w: v.w, h: v.h }, 600);
+      return;
+    }
+    // too big for this zoom: show everything, then settle back to working zoom around the new drawing
+    const work = { w: v.w, h: v.h };
+    this.animateView({ ...H }, 700);
+    this.followT = window.setTimeout(() => {
+      const x = clampX(b.x + b.width / 2 - work.w / 2, work.w), y = clampY(b.y + b.height / 2 - work.h / 2, work.h);
+      this.animateView({ x, y, w: work.w, h: work.h }, 800);
+    }, 2000);
   }
 
   /** Long handwritten lines shrink to stay on the board. */
@@ -287,6 +330,7 @@ export class BoardEngine {
     this.spotlightOff(true);
     this.closePanel(true);
     this.home = { x: 0, y: 0, w: BOARD_W, h: BOARD_H };
+    clearTimeout(this.followT); this.offView = null;
     this.resetCamera(true);
     this.drawn.clear();
     [...this.main.children].forEach((g) => {
@@ -661,7 +705,9 @@ export class BoardEngine {
     if (e.anchor) t.setAttribute('text-anchor', e.anchor);
     if (e.id) t.setAttribute('data-text-id', e.id);
     let sub = false, first = true, i = 0;
-    for (const ch of e.text) {
+    // raw TeX that slipped into a text line (older lessons): show it as readable maths, not markup
+    const txt = looksLikeTex(e.text) ? texToPlain(e.text) : e.text;
+    for (const ch of txt) {
       if (ch === '_') { sub = true; first = true; continue; }
       if (sub && ch === ' ') {
         sub = false;
@@ -687,7 +733,7 @@ export class BoardEngine {
     d.style.transformOrigin = '0 0';
     d.style.width = 'max-content'; // so the reveal clip covers the whole equation, not just the box
     fo.appendChild(d);
-    const render = (t: string) => { try { katex.render(t, d, { throwOnError: false, displayMode: false }); } catch { d.textContent = t; } };
+    const render = (t: string) => { t = repairTex(t); try { katex.render(t, d, { throwOnError: false, displayMode: false }); } catch { d.textContent = t; } };
     // Fit: shrink to the width; if that gets too small to read, break the line at each top-level "=".
     // KaTeX fonts can arrive after the first render and widen it, so fit again once they load.
     const fit = () => {

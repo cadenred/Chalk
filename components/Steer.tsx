@@ -1,0 +1,69 @@
+'use client';
+import { useState } from 'react';
+import { FbText } from './Feedback';
+
+export const DIRECTION_CHIPS = ['Simpler', 'Use an example', 'More visual', 'Step-by-step maths'] as const;
+export const CONTINUE_CHIPS = ['Go deeper', 'Give me practice questions', 'Show a real-world example'] as const;
+
+/** Spoken or typed words that sound like "teach it another way" rather than a question. */
+export const DIRECTION_RE = /\b(different(ly)?( way| method| approach)?|another (way|method|approach)|other (way|method)|instead|use (an?|some) (example|analogy|diagram|picture)|with (an?) (example|analogy)|more visual|step[- ]by[- ]step|slow(er)? down|go slower|too (fast|slow|hard|easy|basic)|i (don'?t|do not) (get|understand) (it|this)|explain (it|this|that) (differently|again|another way)|teach (it|me|this) (differently|another way|again)|change (the|how)|skip (this|ahead)|focus (on|more))\b/i;
+
+/** "Teach it differently": quick chips, or say it your way. */
+export function DirectionSheet({ onPick, onClose, busy }: { onPick: (text: string) => void; onClose: () => void; busy: boolean }) {
+  const [text, setText] = useState('');
+  return (
+    <>
+      <div className="scrim" onClick={() => !busy && onClose()} />
+      <div className="sheet" role="dialog" aria-label="Teach it differently">
+        <div className="grab" />
+        <h3 className="hand">How should Chalk teach the rest?</h3>
+        <div className="chips">
+          {DIRECTION_CHIPS.map((c) => <button key={c} className="chip" disabled={busy} onClick={() => onPick(c)}>{c}</button>)}
+        </div>
+        <FbText value={text} onChange={setText} placeholder="Or say it your way" label="Your way" />
+        <div className="row">
+          <button className="btn" disabled={busy} onClick={onClose}>Keep it as it is</button>
+          <button className="btn pri" disabled={busy || text.trim().length < 2} onClick={() => onPick(text.trim())}>{busy ? 'Changing…' : 'Change it'}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** After the end: keep going on the same lesson. */
+export function ContinueSheet({ onPick, onClose, busy }: { onPick: (text: string) => void; onClose: () => void; busy: boolean }) {
+  const [text, setText] = useState('');
+  return (
+    <>
+      <div className="scrim" onClick={() => !busy && onClose()} />
+      <div className="sheet" role="dialog" aria-label="Keep going">
+        <div className="grab" />
+        <h3 className="hand">Keep going</h3>
+        <p className="muted">Ask anything about this topic and the lesson carries on, on the same board.</p>
+        <div className="chips">
+          {CONTINUE_CHIPS.map((c) => <button key={c} className="chip ghost" disabled={busy} onClick={() => onPick(c)}>{c}</button>)}
+        </div>
+        <FbText value={text} onChange={setText} placeholder="What do you want next?" label="What next" />
+        <div className="row">
+          <button className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+          <button className="btn pri" disabled={busy || text.trim().length < 2} onClick={() => onPick(text.trim())}>{busy ? 'One moment…' : 'Keep going'}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** A new topic: offer a fresh lesson instead of stretching this one. */
+export function NewTopicSheet({ text, onNew, onClose }: { text: string; onNew: () => void; onClose: () => void }) {
+  return (
+    <>
+      <div className="scrim" onClick={onClose} />
+      <div className="sheet" role="dialog" aria-label="New topic">
+        <div className="grab" />
+        <h3 className="hand">That&rsquo;s a new topic</h3>
+        <p className="muted">&ldquo;{text}&rdquo; deserves its own lesson.</p>
+        <div className="row"><button className="btn" onClick={onClose}>Back to this lesson</button><button className="btn pri" onClick={onNew}>Start a new lesson</button></div>
+      </div>
+    </>
+  );
+}

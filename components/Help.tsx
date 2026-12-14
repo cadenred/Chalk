@@ -1,4 +1,6 @@
 'use client';
+import { WhatsNew } from './News';
+import { HelpFeedback } from './Feedback';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/client/app';
@@ -67,6 +69,7 @@ export function HelpSheet() {
             <li key={g.title}><span className="ic"><Icon name={g.icon} /></span><div><b>{g.title}</b><span>{g.text}</span></div></li>
           ))}
         </ul>
+        <WhatsNew />
         <h3 className="hand">Questions</h3>
         <ul className="faq">
           {FAQ.map((f) => ({ ...f, a: f.a.replace('{free} every day', perDay(config?.signupFree ?? 2)).replace('{cap}', perDayCap(config?.fairUseDay)).replace('{asks}', String(config?.asksPerLesson ?? 10)).replace('{asks4}', String((config?.asksPerLesson ?? 10) * 4)) })).map((f, i) => (
@@ -76,6 +79,8 @@ export function HelpSheet() {
             </li>
           ))}
         </ul>
+        <h3 className="hand">Send feedback</h3>
+        <HelpFeedback />
         {config?.help && (
           <a className="btn pri wa" href={`/api/help/whatsapp?screen=${encodeURIComponent(path)}`}>Talk to us on WhatsApp</a>
         )}

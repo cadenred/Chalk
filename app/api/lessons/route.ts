@@ -1,11 +1,13 @@
-import { aiOn, env, fairUseDay, mode } from '@/lib/server/env';
-import { embed } from '@/lib/server/embed';
+import { aiOn, mode } from '@/lib/server/env';
+import { after } from 'next/server';
+import { backfillTags, expandQuery, tsTerms } from '@/lib/server/meaning';
 import { fail, json, str } from '@/lib/server/http';
 import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
 import { LessonBody, parseBody } from '@/lib/server/schemas';
 import { REFUSED_MSG, moderate } from '@/lib/server/moderation';
 import { store } from '@/lib/server/store';
-import { admin, clientIds, currentUser } from '@/lib/server/supabase';
+import { currentUser } from '@/lib/server/supabase';
+import { isFirstEver, refundOne, today, useOne } from '@/lib/server/charge';
 import { ABOUT, ABOUT_ID, DEMO, DEMO_ID, isAboutApp } from '@/lib/demo';
 
 export const dynamic = 'force-dynamic';
@@ -23,8 +25,10 @@ export async function GET(req: Request) {
     }
     const limited = await rateLimit(req, 'search', LIMITS.search);
     if (limited) return limited;
-    const emb = await embed(q, 'RETRIEVAL_QUERY');
-    const items = await store.search(q, emb, 20);
+    // related words from the small AI, so a search finds lessons by meaning, not just matching words
+    const terms = tsTerms([q, ...(await expandQuery(q))]);
+    const items = await store.search(q, null, 20, terms);
+    after(() => backfillTags(3).catch(() => 0)); // older lessons get their search words a few at a time
     const demoHit = /th[eé]venin/i.test(q) ? [{ ...demoItem, score: 2 }] : isAboutApp(q) ? [{ ...aboutItem, score: 2 }] : [];
     return json({ items: [...demoHit, ...items] });
   } catch (e) {
@@ -54,33 +58,17 @@ export async function POST(req: Request) {
   if (!user) return fail(401, 'Sign in to start a new lesson.');
   const limited = await rateLimit(req, 'lesson', LIMITS.lesson, user.id);
   if (limited) return limited;
-  if (user.guest) {
-    // Guest mode: one new lesson per phone per day (from the same allowance the phone's accounts use),
-    // and a generous cap per network. Library lessons stay free and unlimited.
-    if (!env.guestOn) return fail(401, 'Sign in to start a new lesson.');
-    const { ip, device } = clientIds(req);
-    const { data: g, error: ge } = await admin().rpc('use_guest_lesson', { p_user: user.id, p_device: device, p_ip: ip, p_ip_cap: env.guestPerIpDay });
-    if (ge) { console.error('[chalk] guest lesson (run migration 0010_guest.sql?)', ge.message); return fail(401, 'Sign in to start a new lesson.'); }
-    if (g !== 'free') return fail(402, `Sign in to keep going. You get ${env.freePerDay} free lesson${env.freePerDay === 1 ? '' : 's'} every day.`, 'guest_limit');
-    try {
-      const id = await keepPrivate(await store.createLesson(query, user.id, 'free'));
-      return json({ id, charged: 'free', guest: true });
-    } catch (e) {
-      await admin().rpc('refund_lesson', { p_user: user.id, p_kind: 'free' });
-      console.error('[chalk] create guest lesson', e);
-      return fail(500, 'Could not start the lesson.');
-    }
-  }
-  if (user.owner) return json({ id: await keepPrivate(await store.createLesson(query, user.id, null)) });
-  const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay, p_free: env.freePerDay });
-  if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }
-  if (charge === 'cap') return fail(429, `You've made ${fairUseDay} new lessons today. More tomorrow, and the library is always free.`, 'daily');
-  if (!charge) return fail(402, `You've used today's free lessons. They refill at midnight, or a pass gives you up to ${fairUseDay} new lessons a day.`);
+  // One of today's lessons (guests: the phone's one guest lesson). Owners use nothing.
+  const charge = await useOne(user, req);
+  if (charge instanceof Response) return charge;
   try {
-    const id = await keepPrivate(await store.createLesson(query, user.id, charge as string));
-    return json({ id, charged: charge });
+    const id = await keepPrivate(await store.createLesson(query, user.id, charge));
+    // Everyone's first ever lesson (and every guest lesson) is written by the backup AI so it always works.
+    const first = !user.owner && (user.guest || (await isFirstEver(user.id, id)));
+    await store.updateLesson(id, { ...(first ? { ai_first: true } : {}), ...(charge ? { charged_day: today() } : {}) }).catch((e) => console.warn('[chalk] lesson flags (run migration 0012?)', e?.message));
+    return json({ id, charged: charge, ...(user.guest ? { guest: true } : {}) });
   } catch (e) {
-    await admin().rpc('refund_lesson', { p_user: user.id, p_kind: charge });
+    await refundOne(user.id, charge);
     console.error('[chalk] create lesson', e);
     return fail(500, 'Could not start the lesson.');
   }

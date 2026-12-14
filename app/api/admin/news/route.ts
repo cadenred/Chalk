@@ -1,0 +1,63 @@
+import { z } from 'zod';
+import { fail, json } from '@/lib/server/http';
+import { requireOwner } from '@/lib/server/owner';
+import { parseBody } from '@/lib/server/schemas';
+import { admin } from '@/lib/server/supabase';
+import { normEmail } from '@/lib/email';
+
+export const dynamic = 'force-dynamic';
+
+const Body = z.object({
+  title: z.string().trim().max(80).optional(),
+  body: z.string().trim().min(1).max(1200),
+  to: z.string().trim().max(200).optional(), // empty = everyone; a user id or an email
+  ends: z.string().datetime().nullable().optional(),
+});
+
+/** Owner: every message sent, newest first. */
+export async function GET() {
+  const o = await requireOwner();
+  if (o instanceof Response) return o;
+  const { data, error } = await admin().from('announcements').select('id,title,body,to_user,created_at,ends_at').order('created_at', { ascending: false }).limit(200);
+  if (error) return fail(500, `Could not read messages: ${error.message}. Did you run the 0014 migration?`);
+  const ids = [...new Set((data || []).map((n) => n.to_user).filter(Boolean))] as string[];
+  const names = new Map<string, string>();
+  if (ids.length) {
+    const { data: ps } = await admin().from('profiles').select('id,name,email').in('id', ids);
+    for (const p of ps || []) names.set(p.id as string, (p.name || p.email || 'One person') as string);
+  }
+  return json({ news: (data || []).map((n) => ({ ...n, toName: n.to_user ? names.get(n.to_user as string) || 'One person' : null })) });
+}
+
+/** Owner: send a message to everyone or one person. It pops up once on their next open. */
+export async function POST(req: Request) {
+  const o = await requireOwner();
+  if (o instanceof Response) return o;
+  const b = await parseBody(req, Body);
+  if (b instanceof Response) return b;
+  let to: string | null = null;
+  const t = (b.to || '').trim();
+  if (t) {
+    if (/^[0-9a-f-]{36}$/i.test(t)) to = t;
+    else {
+      const want = normEmail(t);
+      const { data: ps } = await admin().from('profiles').select('id,email').not('email', 'is', null).limit(20000);
+      to = ((ps || []).find((p) => normEmail(p.email as string) === want)?.id as string | undefined) ?? null;
+      if (!to) return fail(404, 'No one with that email has signed in.');
+    }
+  }
+  const { data, error } = await admin().from('announcements').insert({ title: b.title || null, body: b.body, to_user: to, ends_at: b.ends ?? null }).select('id').single();
+  if (error) return fail(500, `Could not send: ${error.message}. Did you run the 0014 migration?`);
+  return json({ ok: true, id: data.id });
+}
+
+/** Owner: take a message down. */
+export async function DELETE(req: Request) {
+  const o = await requireOwner();
+  if (o instanceof Response) return o;
+  const id = Number(new URL(req.url).searchParams.get('id'));
+  if (!Number.isInteger(id) || id <= 0) return fail(400, 'Bad id.');
+  const { error } = await admin().from('announcements').delete().eq('id', id);
+  if (error) return fail(500, error.message);
+  return json({ ok: true });
+}

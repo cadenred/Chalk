@@ -23,7 +23,27 @@ const serwist = new Serwist({
       matcher: ({ url, request }) => request.method === 'GET' && /^\/api\/lessons\/[^/]+(\/steps\/\d+)?$/.test(url.pathname),
       handler: new NetworkFirst({
         cacheName: 'chalk-lessons',
+        // on a weak connection, don't wait long before playing the saved copy
+        networkTimeoutSeconds: 5,
         plugins: [new CacheableResponsePlugin({ statuses: [200] }), new ExpirationPlugin({ maxEntries: 600, maxAgeSeconds: 60 * 60 * 24 * 60, purgeOnQuotaError: true })],
+      }),
+    },
+    // the library list, My lessons and the app settings: fresh when the network answers fast, the last copy otherwise
+    {
+      matcher: ({ url, request }) => request.method === 'GET' && /^\/api\/(lessons|config)$/.test(url.pathname),
+      handler: new NetworkFirst({
+        cacheName: 'chalk-lists',
+        networkTimeoutSeconds: 4,
+        plugins: [new CacheableResponsePlugin({ statuses: [200] }), new ExpirationPlugin({ maxEntries: 40, maxAgeSeconds: 60 * 60 * 24 * 30 })],
+      }),
+    },
+    // pages: every screen opens on a bad connection or none (the saved copy after 3 seconds)
+    {
+      matcher: ({ request, url }) => request.mode === 'navigate' && !url.pathname.startsWith('/auth') && !url.pathname.startsWith('/api'),
+      handler: new NetworkFirst({
+        cacheName: 'chalk-pages',
+        networkTimeoutSeconds: 3,
+        plugins: [new CacheableResponsePlugin({ statuses: [200] }), new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 30 })],
       }),
     },
     // never cache questions, payments, auth or anything else under /api

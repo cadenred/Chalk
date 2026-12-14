@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import { Menu } from '@/components/Menu';
 
-export const LEGAL_UPDATED = '13 December 2026';
+export const LEGAL_UPDATED = '14 December 2026';
 export const CONTACT = 'faddahronnie@gmail.com';
 
 export interface LegalSection { h: string; p: (string | string[])[] }

@@ -31,6 +31,7 @@ export function Menu() {
           <span className="ic"><Icon name="lesson" /></span>New lesson
         </button>
         <Link tabIndex={open ? 0 : -1} href="/library"><span className="ic"><Icon name="book" /></span>Library</Link>
+        <Link tabIndex={open ? 0 : -1} href="/lessons"><span className="ic"><Icon name="list" /></span>My lessons</Link>
         <Link tabIndex={open ? 0 : -1} href="/credits"><span className="ic"><Icon name="coin" /></span>Plans</Link>
         <Link tabIndex={open ? 0 : -1} href={resume ? `/l/${resume.id}?step=${resume.step}` : '#'} aria-disabled={!resume}>
           <span className="ic"><Icon name="resume" /></span>Resume{resume ? <em>Step {resume.step + 1}</em> : null}

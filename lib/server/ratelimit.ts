@@ -47,20 +47,23 @@ export async function rateLimit(req: Request, action: string, rules: Rule[], use
 }
 
 /** Limits per action. Generous for real people, tight enough to stop scripts and runaway bills. */
+// Per-IP numbers are bot-level ceilings only: Ghana's mobile carriers (CGNAT) and campus Wi-Fi put many strangers on one IP.
 export const LIMITS = {
-  lesson: [{ per: 'user', n: 6, windowS: 600 }, { per: 'ip', n: 30, windowS: 3600 }],
-  ask: [{ per: 'user', n: 20, windowS: 600 }, { per: 'ip', n: 60, windowS: 600 }],
-  aside: [{ per: 'user', n: 40, windowS: 600 }, { per: 'ip', n: 80, windowS: 600 }],
-  intent: [{ per: 'user', n: 30, windowS: 600 }, { per: 'ip', n: 60, windowS: 600 }],
-  search: [{ per: 'ip', n: 60, windowS: 60 }],
-  stt: [{ per: 'user', n: 40, windowS: 600 }, { per: 'ip', n: 80, windowS: 600 }],
-  tts: [{ per: 'user', n: 200, windowS: 600 }, { per: 'ip', n: 300, windowS: 600 }],
+  lesson: [{ per: 'user', n: 6, windowS: 600 }, { per: 'ip', n: 300, windowS: 3600 }],
+  ask: [{ per: 'user', n: 20, windowS: 600 }, { per: 'ip', n: 400, windowS: 600 }],
+  aside: [{ per: 'user', n: 40, windowS: 600 }, { per: 'ip', n: 500, windowS: 600 }],
+  intent: [{ per: 'user', n: 30, windowS: 600 }, { per: 'ip', n: 400, windowS: 600 }],
+  search: [{ per: 'ip', n: 300, windowS: 60 }],
+  stt: [{ per: 'user', n: 40, windowS: 600 }, { per: 'ip', n: 500, windowS: 600 }],
+  tts: [{ per: 'user', n: 200, windowS: 600 }, { per: 'ip', n: 2000, windowS: 600 }],
   register: [{ per: 'ip', n: 5, windowS: 3600 }],
   pay: [{ per: 'user', n: 5, windowS: 600 }, { per: 'ip', n: 15, windowS: 600 }],
   payOtp: [{ per: 'user', n: 10, windowS: 600 }],
   payStatus: [{ per: 'user', n: 60, windowS: 60 }],
-  help: [{ per: 'ip', n: 20, windowS: 600 }],
+  help: [{ per: 'ip', n: 100, windowS: 600 }],
   progress: [{ per: 'user', n: 60, windowS: 60 }],
+  events: [{ per: 'user', n: 80, windowS: 600 }, { per: 'ip', n: 800, windowS: 600 }],
+  feedback: [{ per: 'user', n: 10, windowS: 600 }, { per: 'ip', n: 200, windowS: 3600 }],
   deleteAccount: [{ per: 'user', n: 5, windowS: 3600 }],
   onboard: [{ per: 'user', n: 20, windowS: 600 }],
   admin: [{ per: 'user', n: 120, windowS: 60 }],

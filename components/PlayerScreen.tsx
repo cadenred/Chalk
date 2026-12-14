@@ -1,10 +1,12 @@
 'use client';
+import { mark } from '@/lib/client/funnel';
+import { fetchT } from '@/lib/client/net';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { startListening, type Listening } from '@/lib/client/mic';
 import { BoardEngine } from '@/lib/board/engine';
-import { Player, type PlayerView } from '@/lib/player/player';
+import { Player, type Card, type PlayerView } from '@/lib/player/player';
 import { DemoSource, NetSource } from '@/lib/player/sources';
 import { unlockAudio } from '@/lib/player/voice';
 import { staticLesson } from '@/lib/demo';
@@ -17,6 +19,9 @@ import { useBack } from '@/lib/client/back';
 import { googleSignIn } from '@/lib/client/signin';
 import { GoogleG } from './GoogleG';
 import { AgreeLine } from './LegalPage';
+import { FailAsk, RatePanel, ReportSheet } from './Feedback';
+import { ContinueSheet, DIRECTION_RE, DirectionSheet, NewTopicSheet } from './Steer';
+import { Tracker, type TrackKind } from '@/lib/client/track';
 
 const sub = (s: string) => s.split(/_(\w+)/).map((p, i) => (i % 2 ? <sub key={i}>{p}</sub> : p));
 
@@ -47,7 +52,24 @@ function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
   );
 }
 
-export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean; startAt: number }) {
+/** The cards the owner can preview from Admin → Previews, shown over the demo lesson. */
+function PREVIEW_CARDS(pv: string, free: number): Card | null {
+  switch (pv) {
+    case 'busy': return { kind: 'error', step: 2, code: 'busy', message: 'Chalk is very busy right now. Please try again in a little while.' };
+    case 'busy_upgrade': return { kind: 'error', step: 2, code: 'busy_upgrade', message: 'Chalk is busy right now. Pass holders get priority, so their lessons keep going.' };
+    case 'busy_guest': return { kind: 'error', step: 2, code: 'busy_guest', message: 'Chalk is very busy right now. Sign in to keep going, or watch a lesson from the library.' };
+    case 'guest_limit': return { kind: 'error', step: 0, code: 'guest_limit', message: `Sign in to keep going. You get ${free} free lesson${free === 1 ? '' : 's'} every day.` };
+    case 'error': return { kind: 'error', step: 2, code: '500', message: "Step 3 of 7 couldn't be written. Steps 1 to 2 are safe." };
+    case 'start_error': return { kind: 'error', code: '500', message: 'Could not start that lesson.' };
+    case 'askfail': return { kind: 'askfail', question: 'Why does the current stay the same?', message: 'Couldn\u2019t reach Chalk. Check your connection and try again.', code: 'net' };
+    case 'unfinished': return { kind: 'unfinished', message: 'Unfinished: 4 of 7 steps', step: 4 };
+    case 'end': case 'end_guest': case 'rate': return { kind: 'end', live: true };
+    case 'break': return { kind: 'break', long: false };
+    default: return null;
+  }
+}
+
+export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string; live: boolean; startAt: number; startFrac?: number }) {
   const { config, me, toast, saveResume, supabase } = useApp();
   // Guests: sign in with Google, keeping this lesson (their guest login is linked to the Google account).
   const [gBusy, setGBusy] = useState(false);
@@ -69,6 +91,9 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [view, setView] = useState<PlayerView | null>(null);
   const [needStart, setNeedStart] = useState(false);
+  // Owner previews from Admin (?pv=busy, end_guest, rate…): show that card on top of this lesson.
+  const [pv, setPv] = useState<string | null>(null);
+  useEffect(() => { if (me?.unlimited) setPv(new URLSearchParams(location.search).get('pv')); }, [me?.unlimited]);
   const [muted, setMuted] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [listen, setListen] = useState<{ text: string; label: string; typed: boolean } | null>(null);
@@ -80,11 +105,18 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   const [skipFx, setSkipFx] = useState<{ side: number; key: number } | null>(null);
   const [srcSheet, setSrcSheet] = useState<ImageSource | null>(null);
   const holding = useRef(false);
+  const trk = useRef<Tracker | null>(null);
+  const stepRef = useRef(-1);
+  const T = (k: TrackKind) => trk.current?.push(k, stepRef.current);
+  const [rate, setRate] = useState(false);
+  const [report, setReport] = useState(false);
+  const [steerUi, setSteerUi] = useState<null | 'direction' | 'continue' | { newTopic: string }>(null);
+  const [steering, setSteering] = useState(false);
 
   /* load lesson metadata */
   useEffect(() => {
     let off = false;
-    fetch(`/api/lessons/${encodeURIComponent(id)}`).then(async (r) => {
+    fetchT(`/api/lessons/${encodeURIComponent(id)}`, {}, 15000, true).then(async (r) => {
       const text = await r.text();
       if (off) return;
       let j: { error?: string } & Record<string, unknown> = {};
@@ -92,7 +124,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
       if (!r.ok) setLoadErr(j.error || (r.status === 404 ? 'Lesson not found.' : `The server had a problem (error ${r.status}).`));
       else if (!j.id) setLoadErr(`The server sent something unexpected (error ${r.status}).`);
       else setMeta(j as unknown as LessonMeta);
-    }).catch(() => !off && setLoadErr("Can't reach the server. Check your connection and try again."));
+    }).catch(() => !off && setLoadErr(navigator.onLine ? "Can't reach the server. Check your connection and try again." : 'You\u2019re offline, and this lesson isn\u2019t saved on this phone yet. Lessons you\u2019ve watched play offline.'));
     return () => { off = true; };
   }, [id]);
 
@@ -118,24 +150,103 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
       },
     });
     playerRef.current = p;
+    const tk = config?.mode === 'full' ? new Tracker(meta.id, new URLSearchParams(location.search).get('rate') === '1') : null;
+    trk.current = tk;
     const unsub = p.subscribe(setView);
     const active = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation?.hasBeenActive;
     if (active === false) setNeedStart(true);
     else p.start();
     const vis = () => { if (document.hidden) p.pause(); };
     document.addEventListener('visibilitychange', vis);
-    return () => { unsub(); p.destroy(); document.removeEventListener('visibilitychange', vis); };
+    return () => { unsub(); p.destroy(); tk?.destroy(); trk.current = null; document.removeEventListener('visibilitychange', vis); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [meta]);
 
   const P = () => playerRef.current;
+
+  /** Keep going after the end, or teach the rest differently. "auto" first checks it isn't just a question. */
+  const steer = async (text: string, mode: 'auto' | 'redirect' | 'continue') => {
+    const p = P();
+    if (!meta || !p) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) { toast('You\u2019re offline. Connect to change the lesson.'); if (mode === 'auto') p.ask(text); return; }
+    setSteering(true);
+    if (mode !== 'continue') p.pause();
+    try {
+      const r = await fetchT(`/api/lessons/${encodeURIComponent(meta.id)}/steer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, text, step: Math.max(0, stepRef.current) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (mode === 'auto') p.releaseHold(false);
+        if (j.code === 'guest_limit') { toast(j.why ? `${j.why} Sign in to keep going.` : j.error); return; }
+        if (r.status === 402) { router.push('/credits?wall=1'); return; }
+        toast(j.error || 'Couldn\u2019t change the lesson. Try again.');
+        return;
+      }
+      if (j.kind === 'question') { T('ask'); p.ask(text); return; }
+      if (mode === 'auto') p.releaseHold(false);
+      if (j.kind === 'unclear') { setSteerUi('direction'); return; }
+      if (j.kind === 'unrelated') { setSteerUi({ newTopic: text }); return; }
+      setSteerUi(null);
+      T(mode === 'continue' ? 'step' : 'seek');
+      if (j.copy) toast('This is your own copy. The library lesson stays as it is.');
+      router.replace(`/l/${encodeURIComponent(j.id)}?live=1&step=${j.step}&r=${Date.now()}`);
+    } catch {
+      if (mode === 'auto') p.releaseHold(false);
+      toast('Couldn\u2019t reach Chalk. Try again.');
+    } finally { setSteering(false); }
+  };
+  /** A question, unless it sounds like "teach it another way". */
+  const askOrSteer = (text: string) => {
+    if (config?.mode === 'full' && DIRECTION_RE.test(text)) { steer(text, 'auto'); return; }
+    T('ask');
+    P()?.ask(text);
+  };
+
+  /* quiet signals: steps reached, the end, failures */
+  const cardKind = view?.card?.kind;
+  useEffect(() => { const s = view?.step ?? -1; stepRef.current = s; if (s >= 0) trk.current?.step(s); }, [view?.step]);
+  // a preview card sits on top of the demo lesson: keep the lesson itself quiet underneath
+  useEffect(() => { if (pv && PREVIEW_CARDS(pv, 2) && view && !view.paused) P()?.pause(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [pv, view?.paused]);
+  // the funnel: how long a new lesson took to start, from the tap on Home to step 1 playing
+  useEffect(() => {
+    if (!meta || (view?.step ?? -1) < 0) return;
+    try {
+      const k = 'chalk_t0_' + meta.id;
+      const t0 = Number(sessionStorage.getItem(k) || 0);
+      if (t0) { sessionStorage.removeItem(k); mark('wait', { lesson: meta.id, ms: Date.now() - t0 }); }
+    } catch { /* ignore */ }
+  }, [meta, view?.step]);
+  // resume at the exact spot inside the step (from My lessons)
+  const fracDone = useRef(startFrac < 0.03);
+  useEffect(() => {
+    if (fracDone.current || view?.step !== startAt) return;
+    fracDone.current = true;
+    setTimeout(() => P()?.seek(startAt, startFrac), 300);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view?.step]);
+  // leaving part way: remember the exact spot for My lessons
+  const spot = useRef<{ step: number; frac: number; ended: boolean }>({ step: -1, frac: 0, ended: false });
+  useEffect(() => { if (view) spot.current = { step: view.step, frac: view.progress?.[view.step] ?? 0, ended: view.card?.kind === 'end' }; }, [view]);
+  useEffect(() => {
+    if (!meta) return;
+    const save = () => { const s = spot.current; if (s.step >= 0 && !s.ended && s.frac > 0.03) saveResume({ id: meta.slug || meta.id, title: meta.title, step: s.step, frac: s.frac }); };
+    const hide = () => { if (document.hidden) save(); };
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', hide);
+    return () => { save(); window.removeEventListener('pagehide', save); document.removeEventListener('visibilitychange', hide); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meta]);
+  useEffect(() => {
+    if (cardKind === 'end') { trk.current?.complete().then((r) => r && setRate(true)); if (meta) mark('done', { lesson: meta.id }); }
+    if (cardKind === 'error' && view?.card?.kind === 'error' && view.card.code !== 'guest_limit') trk.current?.push('fail', view.card.step ?? stepRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cardKind]);
 
   /* ---------- push to talk ---------- */
   const pttDown = useCallback((e?: React.PointerEvent | KeyboardEvent) => {
     e?.preventDefault();
     const p = P();
     if (!p || holding.current) return;
-    if (config?.mode === 'full' && !me?.signedIn) { toast('Sign in to ask questions.'); return; }
+    if (config?.mode === 'full' && !me?.signedIn && !me?.guest) { toast('Sign in to ask questions.'); return; }
     if (config && !config.ai) { toast('Questions aren’t available right now.'); return; }
     if (!p.holdForQuestion()) { toast('You can ask once the first step starts'); return; }
     holding.current = true;
@@ -159,7 +270,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
       const text = ((await l?.stop()) || '').trim();
       if (!text) { setListen(null); toast("Didn't catch that. Hold the mic while you speak."); P()?.releaseHold(true); return; }
       setListen({ text, label: 'Got it', typed: false });
-      setTimeout(() => { setListen(null); P()?.ask(text); }, 500);
+      setTimeout(() => { setListen(null); askOrSteer(text); }, 500);
     } catch (err) {
       setListen(null);
       toast(err instanceof Error ? err.message : "Couldn't hear that.");
@@ -171,7 +282,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   const typeQ = useCallback(() => {
     const p = P();
     if (!p || holding.current) return;
-    if (config?.mode === 'full' && !me?.signedIn) { toast('Sign in to ask questions.'); return; }
+    if (config?.mode === 'full' && !me?.signedIn && !me?.guest) { toast('Sign in to ask questions.'); return; }
     if (config && !config.ai) { toast('Questions aren’t available right now.'); return; }
     if (!p.holdForQuestion()) { toast('You can ask once the first step starts'); return; }
     setListen({ text: '', label: 'Type your question', typed: true });
@@ -205,6 +316,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
     setScrubAt(null);
     if (!s || !at || !p || !view) return;
     if (!p.isWritten(at.i)) { toast('Not ready yet'); return; }
+    T(at.i < view.step ? 'replay' : 'seek');
     p.seek(at.i, s.moved || at.i === view.step ? at.f : 0);
   };
 
@@ -257,7 +369,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
       setTimeout(() => { l.style.transition = 'opacity .4s'; l.style.opacity = '0'; setTimeout(() => l.remove(), 400); }, 600);
       if (!ref) { toast('Circle something that was drawn'); return; }
     } else ref = eng.hitRef(e.clientX, e.clientY, known);
-    if (ref) { lastTap.current = null; p.explain(ref); return; }
+    if (ref) { lastTap.current = null; T('explain'); p.explain(ref); return; }
     if (g.lasso) return;
     // double-tap the left or right of the board: skip back or forward 10 seconds
     const r = svgRef.current!.getBoundingClientRect();
@@ -267,6 +379,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
     const last = lastTap.current;
     if (side && last && last.side === side && now - last.t < 340) {
       lastTap.current = null;
+      T(side < 0 ? 'replay' : 'seek');
       p.seekBy(side * 10);
       setSkipFx({ side, key: now });
       setTimeout(() => setSkipFx((s) => (s && s.key === now ? null : s)), 650);
@@ -297,7 +410,9 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
   }
 
   const v = view;
-  const card = v?.card;
+  const pvCard = pv ? PREVIEW_CARDS(pv, config?.signupFree ?? 2) : null;
+  const card = pvCard ?? v?.card;
+  const ns = needStart && !pvCard;
   return (
     <section className="player" aria-label="Lesson">
       <div className="phead">
@@ -324,7 +439,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
           <div className={'listen' + (listen.typed ? ' typed' : '')}>
             {!listen.typed && <div className="lh">{!listen.typed && <div className="bars"><i /><i /><i /><i /></div>}<span>{listen.label}</span></div>}
             {listen.typed ? (
-              <form onSubmit={(e) => { e.preventDefault(); const t = listen.text.trim(); setListen(null); if (t) P()?.ask(t); else P()?.releaseHold(true); }}>
+              <form onSubmit={(e) => { e.preventDefault(); const t = listen.text.trim(); setListen(null); if (t) askOrSteer(t); else P()?.releaseHold(true); }}>
                 <input autoFocus value={listen.text} onChange={(e) => setListen({ ...listen, text: e.target.value })} onKeyDown={(e) => e.key === 'Escape' && cancelTyped()} placeholder="Ask about this step" aria-label="Your question" enterKeyHint="send" />
                 <button type="button" className="round" aria-label="Cancel" onClick={cancelTyped}><Icon name="close" /></button>
                 <button className="round silver" aria-label="Ask"><Icon name="send" /></button>
@@ -332,7 +447,7 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
             ) : <div className="q">{listen.text}</div>}
           </div>
         )}
-        {((card && card.kind !== 'wait') || needStart || !meta) && (
+        {((card && card.kind !== 'wait') || ns || !meta) && (
           <div className="ov">
             <div className="card">
               {!meta && <><h3>One moment</h3><p>Opening the lesson <span className="dots"><i /><i /><i /></span></p></>}
@@ -342,18 +457,18 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   <div className="row"><button className="btn pri" onClick={() => { unlockAudio(); setNeedStart(false); P()?.start(); }}>Play</button></div>
                 </>
               )}
-              {!needStart && card?.kind === 'recap' && (
+              {!ns && card?.kind === 'recap' && (
                 <>
                   <h3>Recap</h3>
                   <p className="small">Chapter {card.chapter + 1}{card.title ? ` · ${card.title}` : ''}</p>
                   <ol>{card.items.map((t, i) => <li key={i} className={i === card.cur ? 'cur' : ''}>{sub(t)}</li>)}</ol>
                   <div className="row">
-                    <button className="btn" onClick={() => P()?.recapReplay()}>Replay</button>
+                    <button className="btn" onClick={() => { T('replay'); P()?.recapReplay(); }}>Replay</button>
                     <button className="btn pri" onClick={() => P()?.recapContinue()}>{card.last ? 'Finish' : 'Continue'}</button>
                   </div>
                 </>
               )}
-              {!needStart && card?.kind === 'break' && (
+              {!ns && card?.kind === 'break' && (
                 <>
                   <h3>Good place to pause</h3>
                   <p>{card.long ? "You've been at it a while. A proper break helps it stick." : 'A few minutes away helps it settle.'} Your place is saved.</p>
@@ -363,41 +478,43 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   </div>
                 </>
               )}
-              {!needStart && card?.kind === 'end' && (
+              {!ns && card?.kind === 'end' && (
                 <>
                   <h3>That&rsquo;s the lesson</h3>
                   {card.live && <p>{meta?.hidden ? 'This topic stays private, so it isn\u2019t added to the public library.' : 'It\u2019s saved to the library, so anyone who asks the same thing can watch it free.'}</p>}
-                  {me?.guest ? (
+                  {me?.guest || pv === 'end_guest' ? (
                     <>
                       <p>Sign in to keep this lesson and get {perDayText} every day.</p>
                       <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 6 }} onClick={signIn} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
                       <AgreeLine style={{ marginTop: 6 }} />
                       <div className="row">
-                        <button className="btn" onClick={() => P()?.jump(0)}>Watch again</button>
-                        <button className="btn" onClick={() => router.push('/library')}>Library</button>
+                        <button className="btn" onClick={() => { T('replay'); setRate(false); P()?.jump(0); }}>Watch again</button>
+                        <button className="btn" onClick={() => setSteerUi('continue')}>Keep going</button>
                       </div>
                     </>
                   ) : (
                   <div className="row">
                     <button className="btn" onClick={share}>Share</button>
-                    <button className="btn" onClick={() => P()?.jump(0)}>Watch again</button>
-                    <button className="btn pri" onClick={() => router.push('/?new=1')}>Ask a follow-up</button>
+                    <button className="btn" onClick={() => { T('replay'); setRate(false); P()?.jump(0); }}>Watch again</button>
+                    <button className="btn pri" onClick={() => setSteerUi('continue')}>Keep going</button>
                   </div>
                   )}
+                  {(rate || pv === 'rate') && meta && <RatePanel lesson={meta.id} step={stepRef.current} />}
                 </>
               )}
-              {!needStart && card?.kind === 'error' && (
+              {!ns && card?.kind === 'error' && (
                 <>
                   <h3>{card.step != null ? 'Hit a snag' : 'That didn\u2019t work'}</h3>
                   <p>{card.message}</p>
                   {card.detail && <p className="small detail">{card.detail}</p>}
+                  {meta && !pvCard && config?.mode === 'full' && card.code !== 'guest_limit' && <FailAsk lesson={meta.id} step={card.step ?? null} />}
                   {card.step != null ? (
                     <div className="row">
                       {card.code === 'busy_upgrade' && <button className="btn pri" onClick={() => router.push('/credits')}>Upgrade</button>}
                       {(card.code === 'busy_guest' || card.code === 'guest_limit') && <button className="btn pri" onClick={signIn} disabled={gBusy}>{gBusy ? 'One moment…' : 'Sign in'}</button>}
                       {(card.code === 'busy_guest' || card.code === 'guest_limit') && <button className="btn" onClick={() => router.push('/library')}>Library</button>}
                       {card.code !== 'busy_guest' && card.code !== 'guest_limit' && <button className={card.code === 'busy_upgrade' ? 'btn' : 'btn pri'} onClick={() => P()?.retryStep(card.step!)}>Retry step {card.step + 1}</button>}
-                      {card.step > 0 && !['busy_upgrade', 'busy_guest', 'guest_limit'].includes(card.code) && <button className="btn" onClick={() => P()?.seek(card.step! - 1, 0)}>Replay step {card.step}</button>}
+                      {card.step > 0 && !['busy_upgrade', 'busy_guest', 'guest_limit'].includes(card.code) && <button className="btn" onClick={() => { T('replay'); P()?.seek(card.step! - 1, 0); }}>Replay step {card.step}</button>}
                       <button className="btn" onClick={() => router.push('/')}>Home</button>
                     </div>
                   ) : (
@@ -408,18 +525,18 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
                   )}
                 </>
               )}
-              {!needStart && card?.kind === 'unfinished' && (
+              {!ns && card?.kind === 'unfinished' && (
                 <>
                   <h3>{card.message}</h3>
                   <p>This is everything written so far. It isn&rsquo;t in the library until it&rsquo;s finished.</p>
                   <div className="row">
-                    {card.step > 0 && <button className="btn" onClick={() => P()?.jump(0)}>Watch again</button>}
+                    {card.step > 0 && <button className="btn" onClick={() => { T('replay'); setRate(false); P()?.jump(0); }}>Watch again</button>}
                     <button className="btn" onClick={back}>Back</button>
                     <button className="btn pri" onClick={() => { location.href = `/l/${encodeURIComponent(meta?.id || id)}?finish=1&step=${card.step}`; }}>Finish this lesson</button>
                   </div>
                 </>
               )}
-              {!needStart && card?.kind === 'askfail' && (
+              {!ns && card?.kind === 'askfail' && (
                 <>
                   <h3>Couldn&rsquo;t get an answer</h3>
                   <p className="askq">&ldquo;{card.question}&rdquo;</p>
@@ -441,15 +558,15 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
       )}
       <div className={'cap' + (v?.captionAside ? ' aside' : '')} aria-live="polite">{v?.caption}</div>
       <div className="status">
-        <button className="sk" aria-label="Previous step" onClick={() => P()?.prevStep()} disabled={!v || v.step < 0}><Icon name="prev" /></button>
+        <button className="sk" aria-label="Previous step" onClick={() => { T('replay'); P()?.prevStep(); }} disabled={!v || v.step < 0}><Icon name="prev" /></button>
         <span className="sl">{v?.statusLeft}</span>
         <span className="stream">{v?.statusRight === 'last' && 'Last step'}</span>
         <button className="sk" aria-label="Next step" disabled={!v || v.step < 0 || v.step + 1 >= v.stepCount}
-          onClick={() => { if (P()?.nextStep() === false) toast('Not ready yet'); }}><Icon name="next" /></button>
+          onClick={() => { if (P()?.nextStep() === false) toast('Not ready yet'); else T('seek'); }}><Icon name="next" /></button>
       </div>
       <div className="ctrl">
         <button className="round" aria-label={v?.paused ? 'Play' : 'Pause'} onClick={() => P()?.togglePlay()}><Icon name={v?.paused ? 'play' : 'pause'} /></button>
-        <button className="tb" onClick={() => P()?.simpler()} disabled={!v || v.step < 0}>Simpler</button>
+        <button className="tb" onClick={() => { T('simpler'); P()?.simpler(); }} disabled={!v || v.step < 0}>Simpler</button>
         <button
           className={'round silver ptt' + (listen && !listen.typed ? ' live' : '')} aria-label="Hold to ask a question"
           onPointerDown={pttDown} onPointerUp={pttUp} onPointerCancel={pttUp} onPointerLeave={pttUp} onContextMenu={(e) => e.preventDefault()}
@@ -475,12 +592,20 @@ export function PlayerScreen({ id, live, startAt }: { id: string; live: boolean;
           </div>
         </>
       )}
+      {steering && <div className="ov" style={{ zIndex: 60 }}><div className="card"><h3>One moment</h3><p>Changing the lesson <span className="dots"><i /><i /><i /></span></p></div></div>}
+      {steerUi === 'direction' && <DirectionSheet busy={steering} onClose={() => setSteerUi(null)} onPick={(t) => steer(t, 'redirect')} />}
+      {steerUi === 'continue' && <ContinueSheet busy={steering} onClose={() => setSteerUi(null)} onPick={(t) => steer(t, 'continue')} />}
+      {steerUi && typeof steerUi === 'object' && <NewTopicSheet text={steerUi.newTopic} onClose={() => setSteerUi(null)} onNew={() => router.push(`/?q=${encodeURIComponent(steerUi.newTopic)}`)} />}
+      {report && meta && <ReportSheet lesson={meta.id} step={v?.step ?? null} onClose={() => setReport(false)} />}
       <OutlineSheet open={outlineOpen} rows={v?.rows || []} onClose={() => setOutlineOpen(false)}
+        onReport={config?.mode === 'full' && meta ? () => { setOutlineOpen(false); P()?.pause(); setReport(true); } : undefined}
+        onRedirect={config?.mode === 'full' && meta && config.ai && meta.id !== 'about' ? () => { setOutlineOpen(false); P()?.pause(); setSteerUi('direction'); } : undefined}
         onPick={(i) => {
           setOutlineOpen(false);
           const row = v?.rows[i];
           if (v && v.step < 0 && v.live) { toast('Step 1 starts in a moment'); return; }
           if (row && row.state === 'prep') toast(`Step ${i + 1} is still being written. It'll start when it's ready.`);
+          if (v) T(i < v.step ? 'replay' : 'seek');
           P()?.jump(i);
         }}
       />

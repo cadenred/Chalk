@@ -27,7 +27,8 @@ export const SimplerBody = z.object({ step: stepIdx });
 export const ProgressBody = z.object({
   id: z.string().regex(/^[A-Za-z0-9-]{1,80}$/),
   title: text(120).optional().default(''),
-  step: z.number().int().min(0).max(40).nullable().optional().default(null),
+  step: z.number().int().min(0).max(80).nullable().optional().default(null),
+  frac: z.number().min(0).max(1).optional(),
 });
 export const TtsBody = z.object({
   text: text(600),

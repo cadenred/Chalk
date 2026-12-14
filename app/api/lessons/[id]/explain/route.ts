@@ -40,7 +40,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   if (mode === 'full' && !user) return fail(401, 'Sign in to ask about this part.');
   const limited = await rateLimit(req, 'aside', LIMITS.aside, user?.id);
   if (limited) return limited;
-  await applyPriority({ userId: user?.id, owner: user?.owner, guest: user?.guest, aiMode: user?.aiMode }).catch(() => {});
+  await applyPriority({ userId: user?.id, owner: user?.owner, guest: user?.guest, aiMode: user?.aiMode, lessonId: id }).catch(() => {});
   const mentions = body.mentions;
   return ndjson(async (emit, signal) => {
     const segs = await generateAside({

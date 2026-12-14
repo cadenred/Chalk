@@ -1,4 +1,5 @@
 /* Turns the simple shapes the model writes into drawable board elements. */
+import { looksLikeTex, repairTex } from '../tex';
 import type { BoardEl, Pt } from '../types';
 import { BOARD_H, BOARD_W } from '../types';
 import { Hand, J, arrowHead, circ, r1 } from './hand';
@@ -28,9 +29,14 @@ export function shapeToElements(s: ShapeSpec): BoardEl[] | null {
   const accent = s.style === 'accent';
   switch (s.type) {
     case 'text':
+      // maths that arrived as plain text becomes a real formula
+      if (looksLikeTex(String(s.text ?? ''))) {
+        const sz = num(s.size, 22), x = num(s.x, 20);
+        return [{ type: 'math', id, ref, x, y: num(s.y, 40) - sz, w: BOARD_W - x - 8, h: Math.round(sz * 2.2), tex: repairTex(String(s.text).replace(/^\$+|\$+$/g, '')), size: Math.round(sz * 0.75) }];
+      }
       return [{ type: 'text', id, ref, x: num(s.x, 20), y: num(s.y, 40), text: String(s.text ?? ''), size: num(s.size, 22), style: s.style === 'faint' || s.style === 'accent' ? s.style : undefined, anchor: s.anchor === 'middle' || s.anchor === 'end' ? s.anchor : undefined }];
     case 'math':
-      return [{ type: 'math', id, ref, x: num(s.x, 16), y: num(s.y, 40), w: num(s.w, BOARD_W - num(s.x, 16) - 8), h: num(s.h, 48), tex: String(s.tex ?? ''), size: num(s.size, 16) }];
+      return [{ type: 'math', id, ref, x: num(s.x, 16), y: num(s.y, 40), w: num(s.w, BOARD_W - num(s.x, 16) - 8), h: num(s.h, 48), tex: repairTex(String(s.tex ?? '')), size: num(s.size, 16) }];
     case 'dot':
       return [{ type: 'dot', id, ref, x: num(s.x), y: num(s.y) }];
     case 'line':

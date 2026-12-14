@@ -1,4 +1,5 @@
 import 'server-only';
+import { protectLatex } from '../tex';
 import Anthropic from '@anthropic-ai/sdk';
 import { backupModel, backupOn, env, provider } from './env';
 import { geminiQuick, geminiStream } from './gemini';
@@ -41,7 +42,7 @@ function claudeUsage(model: string, u: { input_tokens?: number | null; output_to
   const row = { provider: 'claude', model, input: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0), output: u.output_tokens ?? 0, cached: u.cache_read_input_tokens ?? 0, kind };
   logUsage(row);
   // Guest lessons on the backup AI draw from a daily budget (CHALK_GUEST_BACKUP_USD_DAY).
-  if (als.getStore()?.guest) addGuestSpend(usd({ lesson_id: null, kind: kind ?? 'lesson', provider: 'claude', model, input_tokens: row.input, output_tokens: row.output, cached_tokens: row.cached, thinking_tokens: 0, tts_chars: 0 }));
+  if (als.getStore()?.budget) addGuestSpend(usd({ lesson_id: null, kind: kind ?? 'lesson', provider: 'claude', model, input_tokens: row.input, output_tokens: row.output, cached_tokens: row.cached, thinking_tokens: 0, tts_chars: 0 }));
 }
 
 let _client: Anthropic | null = null;
@@ -195,6 +196,6 @@ export class LineSplitter {
 export function parseJsonLine(l: string): Record<string, unknown> | null {
   let s = l.trim();
   if (!s.startsWith('{')) return null;
-  s = s.replace(/,\s*([}\]])/g, '$1');
+  s = protectLatex(s.replace(/,\s*([}\]])/g, '$1'));
   try { const v = JSON.parse(s); return v && typeof v === 'object' ? v : null; } catch { return null; }
 }

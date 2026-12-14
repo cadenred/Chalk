@@ -27,6 +27,10 @@ export async function POST(req: Request) {
   if (b instanceof Response) return b;
   // Written as the user (not the secret key), so the database only lets them touch their own row.
   const sb = await userClient();
-  await sb.from('progress').upsert({ user_id: u.id, lesson_id: b.id, title: b.title, step: b.step, updated_at: new Date().toISOString() });
+  const row = { user_id: u.id, lesson_id: b.id, title: b.title, step: b.step, updated_at: new Date().toISOString() };
+  // frac (where in the step) and done (finished at least once) come with migration 0012; fall back without them
+  const extra = { frac: b.step == null ? null : b.frac ?? 0, ...(b.step == null ? { done: true } : {}) };
+  const { error } = await sb.from('progress').upsert({ ...row, ...extra });
+  if (error) await sb.from('progress').upsert(row);
   return json({ ok: true });
 }

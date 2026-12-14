@@ -37,15 +37,24 @@ export async function GET(req: Request) {
     else if (typeof n === 'number' && n >= 0) welcome = n;
   }
   // A guest who just signed in with Google is a full account now (ignored if migration 0010 isn't run).
-  admin().from('profiles').update({ guest: false }).eq('id', u.id).eq('guest', true).then(() => undefined, () => undefined);
+  // Admin counts them as one person who started as a guest (was_guest needs migration 0014; falls back without it).
+  admin().from('profiles').update({ guest: false, was_guest: true, converted_at: new Date().toISOString() }).eq('id', u.id).eq('guest', true)
+    .then(({ error }) => { if (error) return admin().from('profiles').update({ guest: false }).eq('id', u.id).eq('guest', true); }).then(() => undefined, () => undefined);
   // Keep the owner's user list fresh: name and photo from Google, and when they were last here.
   const meta = u.meta || {};
   admin().from('profiles').update({ last_seen: new Date().toISOString(), ...(meta.name ? { name: meta.name } : {}), ...(meta.avatar ? { avatar_url: meta.avatar } : {}), ...(u.email ? { email: u.email } : {}) }).eq('id', u.id).then(() => undefined, () => undefined);
   // Free new lessons left today (null = migration 0009 not run yet: fall back to the old balance).
   const left = u.owner ? null : (await freeLeft([u.id]))?.get(u.id);
   const pass = data?.pass_until && new Date(data.pass_until).getTime() > Date.now() ? { name: data.pass_name || 'Pass', until: data.pass_until } : null;
+  // Pass ended in the last 30 days and wasn't renewed: ask once what would make Chalk worth it.
+  let askPass = false;
+  const ended = data?.pass_until ? new Date(data.pass_until).getTime() : 0;
+  if (!u.owner && !pass && ended && Date.now() - ended < 30 * 864e5) {
+    const { count, error } = await admin().from('feedback').select('id', { count: 'exact', head: true }).eq('user_id', u.id).eq('kind', 'pass_lapse').gte('created_at', data!.pass_until!);
+    askPass = !error && !count;
+  }
   return json({
-    signedIn: true, pass, phone: data?.phone ?? u.phone, email: u.email ?? data?.email ?? null,
+    signedIn: true, pass, askPass, phone: data?.phone ?? u.phone, email: u.email ?? data?.email ?? null,
     freeLessons: left ?? data?.free_lessons ?? 0, freePerDay: env.freePerDay, credits: data?.credits ?? 0, unlimited: u.owner, welcome,
     name: meta.name ?? null, avatar: meta.avatar ?? null, aiMode: u.owner ? u.aiMode : undefined,
     // Onboarding shows once, after the first sign-in.

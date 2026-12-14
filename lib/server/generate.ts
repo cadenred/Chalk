@@ -1,4 +1,5 @@
 import 'server-only';
+import { coverOf, lessonTags } from './meaning';
 /* Step generation: Claude writes JSON lines; we normalise shapes (circuits via
  * elkjs, images via Commons + vision), voice each segment with Google TTS, and
  * stream the result to the player while the model is still writing. */
@@ -15,7 +16,6 @@ import { buildMap } from './maps';
 import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
 import { store, slugify, type LessonRow } from './store';
 import { voiceSeg } from './voice';
-import { embed } from './embed';
 import { fakeStream } from './fake';
 
 const OPS = new Set([
@@ -202,7 +202,7 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
   } else {
     const prompt = idx === 0 && !outline
       ? outlineAndFirstStepPrompt(lesson.query)
-      : nextStepPrompt(lesson.query, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)');
+      : nextStepPrompt(lesson.guide ? `${lesson.query}\n\nWhat the learner asked for along the way (follow it closely for this and every later step):\n${lesson.guide}` : lesson.query, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)');
     await streamWithTools({
       model: env.lessonModel,
       system: LESSON_SYSTEM,
@@ -290,8 +290,12 @@ export async function runStep(lesson: LessonRow, idx: number, emit: (l: Line) =>
     const steps = await store.allSteps(lesson.id);
     if (steps.length >= total) {
       const dur = Math.round(steps.reduce((t, s) => t + s.segs.reduce((u, g) => u + g.say.split(' ').length / 2.6 + 0.6, 0), 0));
-      const emb = await embed(`${outline!.title}. ${lesson.query}. ${outline!.chapters.map((c) => c.title + ': ' + c.steps.join(', ')).join('. ')}`, 'RETRIEVAL_DOCUMENT');
-      await store.updateLesson(lesson.id, { status: 'complete', duration_s: dur, completed_at: new Date().toISOString(), ...(emb ? { embedding: emb } : {}) });
+      await store.updateLesson(lesson.id, { status: 'complete', duration_s: dur, completed_at: new Date().toISOString() });
+      // search words and a cover picture for the library (small AI, no embedding allowance used)
+      if (!lesson.hidden) {
+        const words = await lessonTags(outline!.title, lesson.query, outline).catch(() => '');
+        await store.updateLesson(lesson.id, { tags: words || null, cover: coverOf(steps) }).catch(() => {});
+      }
     }
   }
   return step;

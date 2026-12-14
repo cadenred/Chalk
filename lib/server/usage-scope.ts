@@ -9,6 +9,8 @@ export interface UsageScope {
   backup?: boolean;
   /** A guest's request: backup-AI spend counts toward the daily guest budget. */
   guest?: boolean;
+  /** Spend on the backup AI counts toward today's budget for guests and first lessons. */
+  budget?: boolean;
   /** Owner's testing switch: always this AI, no switching. */
   force?: 'gemini' | 'claude';
 }

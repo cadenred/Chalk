@@ -1,4 +1,5 @@
 'use client';
+import { OFFLINE_MSG, fetchT, isOffline } from '@/lib/client/net';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
@@ -63,7 +64,10 @@ function Credits() {
     setBusy(true);
     setOtpRef(null);
     setStatus({ text: `Sending a payment prompt to ${phone}`, dots: true });
-    const r = await fetch('/api/pay/charge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: planId, provider: net.id, phone }) });
+    if (isOffline()) { setBusy(false); setStatus({ text: OFFLINE_MSG }); return; }
+    let r: Response;
+    try { r = await fetchT('/api/pay/charge', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan: planId, provider: net.id, phone }) }, 30000); }
+    catch (e) { setBusy(false); setStatus({ text: e instanceof Error ? e.message : OFFLINE_MSG }); return; }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setBusy(false); setStatus({ text: j.error || 'The payment could not start.' }); return; }
     if (j.status === 'send_otp') {
@@ -78,7 +82,9 @@ function Credits() {
   async function sendOtp() {
     if (!otpRef) return;
     setStatus({ text: 'Checking the code', dots: true });
-    const r = await fetch('/api/pay/otp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reference: otpRef, otp }) });
+    let r: Response;
+    try { r = await fetchT('/api/pay/otp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reference: otpRef, otp }) }, 30000); }
+    catch (e) { setStatus({ text: e instanceof Error ? e.message : OFFLINE_MSG }); return; }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setStatus({ text: j.error || 'That code was not accepted.' }); return; }
     setOtpRef(null);

@@ -2,11 +2,12 @@ import { staticLesson } from '@/lib/demo';
 import { usageScope } from '@/lib/server/usage';
 import { als } from '@/lib/server/usage-scope';
 import { applyPriority, busyLine } from '@/lib/server/priority';
-import { env, fairUseDay, mode } from '@/lib/server/env';
+import { mode } from '@/lib/server/env';
 import { GenError, runStep } from '@/lib/server/generate';
 import { LIBRARY_CACHE, fail, ndjson, stepLines } from '@/lib/server/http';
 import { store, type LessonRow } from '@/lib/server/store';
-import { admin, clientIds, currentUser } from '@/lib/server/supabase';
+import { admin, currentUser } from '@/lib/server/supabase';
+import { today, useOne } from '@/lib/server/charge';
 import type { Line } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string; n: 
 async function handle(req: Request, { params }: { params: Promise<{ id: string; n: string }> }) {
   const { id, n } = await params;
   const idx = parseInt(n, 10);
-  if (!Number.isInteger(idx) || idx < 0 || idx > 20) return fail(400, 'Bad step.');
+  if (!Number.isInteger(idx) || idx < 0 || idx > 80) return fail(400, 'Bad step.');
 
   const sl = staticLesson(id);
   if (sl) {
@@ -71,25 +72,28 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
     if (idx !== 0) return fail(410, 'This lesson could not be written.', 'failed');
     // The failed try was refunded, so a retry uses a lesson again (otherwise every retry
     // that fails would hand back another free lesson).
-    if (mode === 'full' && lesson.created_by && user?.guest && !lesson.charge) {
-      // a guest's retry uses their one guest lesson again
-      const { ip, device } = clientIds(req);
-      const { data: g, error } = await admin().rpc('use_guest_lesson', { p_user: user.id, p_device: device, p_ip: ip, p_ip_cap: env.guestPerIpDay });
-      if (error || g !== 'free') return fail(402, `Sign in to keep going. You get ${env.freePerDay} free lesson${env.freePerDay === 1 ? '' : 's'} every day.`, 'guest_limit');
-      await store.updateLesson(lesson.id, { charge: 'free' });
-      lesson.charge = 'free';
-    } else if (mode === 'full' && lesson.created_by && !user?.owner && !lesson.charge) {
-      const { data: charge, error } = await admin().rpc('use_lesson', { p_user: lesson.created_by, p_cap: fairUseDay, p_free: env.freePerDay });
-      if (error) return fail(500, 'Could not check your balance.');
-      if (charge === 'cap') return fail(429, `You've made ${fairUseDay} new lessons today. More tomorrow, and the library is always free.`, 'daily');
-      if (!charge) return fail(402, `You've used today's free lessons. They refill at midnight, or a pass gives you up to ${fairUseDay} new lessons a day.`);
-      await store.updateLesson(lesson.id, { charge: charge as string });
-      lesson.charge = charge as string;
+    if (mode === 'full' && lesson.created_by && user && !user.owner && !lesson.charge) {
+      const charge = await useOne(user, req);
+      if (charge instanceof Response) return charge;
+      await store.updateLesson(lesson.id, { charge, charged_day: today() });
+      lesson.charge = charge;
     }
     await store.updateLesson(lesson.id, { status: 'generating' });
   }
   // steps are written in order: step n needs the outline from step 0
   if (idx > 0 && !lesson.outline) return fail(409, 'Step 1 is still being written.');
+
+  // Coming back to your own unfinished lesson on a new day: writing new steps uses one of today's lessons.
+  // Same day is free, and so is re-watching steps that already exist.
+  if (mode === 'full' && user && isOwner && !user.owner && lesson.status !== 'failed' && lesson.charged_day && lesson.charged_day !== today()) {
+    const { data: won } = await admin().from('lessons').update({ charged_day: today() }).eq('id', lesson.id).eq('charged_day', lesson.charged_day).select('id');
+    if (won?.length) {
+      const charge = await useOne(user, req);
+      if (charge instanceof Response) { await admin().from('lessons').update({ charged_day: lesson.charged_day }).eq('id', lesson.id); return charge; }
+      await store.updateLesson(lesson.id, { charge }).catch(() => {});
+      lesson.charge = charge;
+    }
+  }
 
   const claim = await store.claimStep(lesson.id, idx);
   if (claim === 'ready') {
@@ -116,7 +120,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string; 
   return ndjson(async (emit, signal) => {
     emit({ type: 'stage', stage: idx === 0 && !lesson.outline ? 'read' : 'step' });
     // pass holders and the owner may switch to the backup AI if the main one is busy
-    await applyPriority({ userId: lesson.created_by, owner: !!user?.owner, charge: lesson.charge, lessonId: lesson.id, guest: !!user?.guest, aiMode: user?.aiMode }).catch((e) => console.error('[chalk] priority', e));
+    await applyPriority({ userId: lesson.created_by, owner: !!user?.owner, charge: lesson.charge, lessonId: lesson.id, guest: !!user?.guest, first: !!lesson.ai_first, aiMode: user?.aiMode }).catch((e) => console.error('[chalk] priority', e));
     try {
       await runStep(lesson as LessonRow, idx, emit, signal);
       emit({ type: 'end' });

@@ -3,6 +3,7 @@ import { type Row, usd } from '@/lib/server/costs';
 import { requireOwner } from '@/lib/server/owner';
 import { admin } from '@/lib/server/supabase';
 import { freeLeft } from '@/lib/server/free';
+import { KIND_LABEL, kindOf } from '@/lib/server/people';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,6 +22,17 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     db.from('usage_log').select('lesson_id,kind,provider,model,input_tokens,output_tokens,cached_tokens,thinking_tokens,tts_chars').eq('user_id', id).limit(20000),
   ]);
   if (!user) return fail(404, 'User not found.');
+  // extras that need later migrations; each is skipped quietly if its table or column isn't there yet
+  const [{ data: gx }, { data: visits }, { data: fb }, { data: watched }] = await Promise.all([
+    db.from('profiles').select('guest,was_guest,converted_at').eq('id', id).maybeSingle().then((r) => (r.error ? { data: null } : r)),
+    db.from('visits').select('kind,at,lesson_id,ms').eq('user_id', id).order('at', { ascending: false }).limit(500).then((r) => (r.error ? { data: [] } : r)),
+    db.from('feedback').select('kind,lesson_id,up,reasons,body,created_at').eq('user_id', id).order('created_at', { ascending: false }).limit(100).then((r) => (r.error ? { data: [] } : r)),
+    db.from('watch_events').select('lesson_id,kind,at').eq('user_id', id).in('kind', ['complete', 'fail', 'ask', 'simpler']).order('at', { ascending: false }).limit(500).then((r) => (r.error ? { data: [] } : r)),
+  ]);
+  const days = new Set<string>();
+  for (const v of (visits || []) as { at: string }[]) days.add(v.at.slice(0, 10));
+  for (const w of (watched || []) as { at: string }[]) days.add(w.at.slice(0, 10));
+  const kind = kindOf({ ...(user as { id: string; email: string | null; phone: string | null }), ...(gx || {}) }, (lessons || []).length);
   const left = await freeLeft([id]);
   if (left) user.free_lessons = left.get(id) ?? 0;
   const { data: au } = await db.auth.admin.getUserById(id);
@@ -39,5 +51,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     payments: payments || [],
     totalUsd: total,
     onboarded: onboarded === true ? true : onboarded === false ? false : null,
+    kind, kindLabel: KIND_LABEL[kind], convertedAt: (gx as { converted_at?: string } | null)?.converted_at ?? null,
+    activeDays: days.size,
+    finished: ((watched || []) as { kind: string }[]).filter((w) => w.kind === 'complete').length,
+    fails: ((watched || []) as { kind: string }[]).filter((w) => w.kind === 'fail').length,
+    activity: [...((visits || []) as { kind: string; at: string; lesson_id: string | null; ms: number | null }[]).filter((v) => v.kind !== 'wait').map((v) => ({ kind: v.kind, at: v.at, lesson: v.lesson_id })),
+      ...((watched || []) as { kind: string; at: string; lesson_id: string }[]).map((w) => ({ kind: w.kind, at: w.at, lesson: w.lesson_id }))]
+      .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 120),
+    feedback: fb || [],
   });
 }

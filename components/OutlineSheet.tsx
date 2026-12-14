@@ -1,11 +1,12 @@
 'use client';
+import { Icon } from './Icon';
 import { useEffect, useRef, useState } from 'react';
 import type { OutlineRow } from '@/lib/player/player';
 
 const sub = (s: string) => s.split(/_(\w+)/).map((p, i) => (i % 2 ? <sub key={i}>{p}</sub> : p));
 
 /** Outline as a bottom sheet: opens at full height; drag the handle down or fling to close. */
-export function OutlineSheet({ open, rows, onClose, onPick }: { open: boolean; rows: OutlineRow[]; onClose: () => void; onPick: (i: number) => void }) {
+export function OutlineSheet({ open, rows, onClose, onPick, onReport, onRedirect }: { open: boolean; rows: OutlineRow[]; onClose: () => void; onPick: (i: number) => void; onReport?: () => void; onRedirect?: () => void }) {
   const el = useRef<HTMLDivElement>(null);
   const [y, setY] = useState<number | null>(null); // null = closed
   const [anim, setAnim] = useState(true);
@@ -75,6 +76,20 @@ export function OutlineSheet({ open, rows, onClose, onPick }: { open: boolean; r
               </button>,
             ];
           })}
+          {onRedirect && (
+            <button className="ol-st" onClick={onRedirect} style={{ marginTop: 10 }}>
+              <span style={{ width: 22, height: 22, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--dim)' }}><Icon name="replay" /></span>
+              <span className="t">Teach it differently</span>
+              <span className="s" />
+            </button>
+          )}
+          {onReport && (
+            <button className="ol-st" onClick={onReport} style={{ marginTop: 10 }}>
+              <span style={{ width: 22, height: 22, flex: 'none', display: 'grid', placeItems: 'center', color: 'var(--dim)' }}><Icon name="flag" /></span>
+              <span className="t">Report a problem</span>
+              <span className="s" />
+            </button>
+          )}
         </div>
       </div>
     </>

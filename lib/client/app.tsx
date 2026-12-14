@@ -1,4 +1,7 @@
 'use client';
+import { mark } from './funnel';
+import { NewsPopup } from '@/components/News';
+import { cached, fetchT, keep } from './net';
 import { createBrowserClient } from '@supabase/ssr';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -7,12 +10,13 @@ import { setServerTts, initSpeech } from '../player/voice';
 import { uuid } from './uuid';
 import { ADOPT_KEY } from './signin';
 import { InstallSheet, offerInstall } from '@/components/Install';
+import { HoverNames } from '@/components/HoverNames';
 import { usePathname, useRouter } from 'next/navigation';
 import { noteNavigation } from './back';
 import { perDay, refillIn } from '@/lib/client/refill';
 
-export interface Me { signedIn: boolean; guest?: boolean; guestLeft?: number; aiMode?: 'auto' | 'gemini' | 'claude'; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; freePerDay?: number; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; onboard?: boolean; study?: string | null; setupWarn?: string | null }
-export interface ResumeItem { id: string; title: string; step: number; at?: string }
+export interface Me { signedIn: boolean; guest?: boolean; guestLeft?: number; aiMode?: 'auto' | 'gemini' | 'claude'; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; freePerDay?: number; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; askPass?: boolean; onboard?: boolean; study?: string | null; setupWarn?: string | null }
+export interface ResumeItem { id: string; title: string; step: number; frac?: number; at?: string }
 
 interface AppCtx {
   config: ClientConfig | null;
@@ -28,6 +32,10 @@ const Ctx = createContext<AppCtx | null>(null);
 export const useApp = () => useContext(Ctx)!;
 
 const RESUME_KEY = 'chalk-resume';
+const CFG_KEY = 'chalk_cfg';
+const ME_KEY = 'chalk_me';
+/** Used only when the app has never reached the server on this phone: enough to draw every screen. */
+const OFFLINE_CONFIG: ClientConfig = { mode: 'full', tts: false, stt: false, ai: true, payments: false, plans: [] };
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<ClientConfig | null>(null);
@@ -47,9 +55,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const refreshMe = useCallback(async () => {
     try {
-      const r = await fetch('/api/me', { cache: 'no-store' });
+      const r = await fetchT('/api/me', { cache: 'no-store' }, 8000);
       const j = (await r.json()) as Me;
       setMe(j);
+      keep(ME_KEY, j);
       return j;
     } catch {
       // can't reach the server: treat as signed out rather than leaving the page blank
@@ -67,8 +76,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       document.cookie = `chalk_dev=${id}; path=/; max-age=${60 * 60 * 24 * 365 * 5}; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
     }
     initSpeech();
-    fetch('/api/config').then((r) => r.json()).then((c: ClientConfig) => { setConfig(c); setServerTts(c.tts); }).catch(() => {});
+    // Show the app at once from the last copy (works offline and on slow networks), then refresh.
+    const c0 = cached<ClientConfig>(CFG_KEY), m0 = cached<Me>(ME_KEY);
+    if (c0) { setConfig(c0); setServerTts(c0.tts); }
+    if (m0) setMe(m0);
+    fetchT('/api/config', {}, 8000, true).then((r) => r.json()).then((c: ClientConfig) => { setConfig(c); setServerTts(c.tts); keep(CFG_KEY, c); })
+      .catch(() => setConfig((cur) => cur ?? OFFLINE_CONFIG));
     refreshMe();
+    // Warm the offline copy of the main screens, quietly, once the app is idle.
+    if (navigator.onLine && 'serviceWorker' in navigator) {
+      const warm = () => ['/library', '/lessons', '/account', '/credits'].forEach((u) => fetch(u, { credentials: 'same-origin' }).catch(() => {}));
+      const w = window as Window & { requestIdleCallback?: (f: () => void) => void };
+      setTimeout(() => (w.requestIdleCallback ? w.requestIdleCallback(warm) : warm()), 4000);
+    }
     try { const r = localStorage.getItem(RESUME_KEY); if (r) setResume(JSON.parse(r)); } catch { /* ignore */ }
     fetch('/api/progress').then((r) => r.json()).then((j) => {
       const it = j?.item as ResumeItem | null;
@@ -114,7 +134,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try { const cur = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null'); if (!cur || !lessonId || cur.id === lessonId) localStorage.removeItem(RESUME_KEY); } catch { /* ignore */ }
     }
     const id = r?.id ?? lessonId;
-    if (id) fetch('/api/progress', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, title: r?.title ?? '', step: r ? r.step : null }) }).catch(() => {});
+    if (id) fetch('/api/progress', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, title: r?.title ?? '', step: r ? r.step : null, ...(r?.frac ? { frac: Math.min(1, Math.max(0, r.frac)) } : {}) }), keepalive: true }).catch(() => {});
   }, []);
 
   // ---- First-run order: onboarding (its own page, /welcome), then the welcome sheet on Home, then install. ----
@@ -163,12 +183,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch { /* ignore */ }
   }, [path]);
 
+  // the funnel: opened the app (once a day), signed in (once)
+  useEffect(() => {
+    if (!me || config?.mode !== 'full' || me.unlimited) return;
+    let inApp = !!(me.signedIn || me.guest);
+    try { inApp = inApp || localStorage.getItem('chalk_local_in') === '1'; } catch { /* ignore */ }
+    if (inApp) mark('open');
+    if (me.signedIn && !me.guest) mark('signin');
+  }, [me, config]);
+
   const value = useMemo(() => ({ config, me, refreshMe, toast, supabase, resume, saveResume }), [config, me, refreshMe, toast, supabase, resume, saveResume]);
   return (
     <Ctx.Provider value={value}>
       {children}
       <Welcome me={me} hold={path !== '/' || !!me?.onboard} skip={lessonFromOnb} />
       <InstallSheet />
+      <HoverNames />
+      <NewsPopup />
       <div className={'toast' + (toastOn ? ' on' : '')} role="status" aria-live="polite">{toastMsg}</div>
     </Ctx.Provider>
   );
@@ -179,7 +210,10 @@ function Welcome({ me, hold, skip }: { me: Me | null; hold: boolean; skip: boole
   const [n, setN] = useState<number | null>(null);
   const daily = me?.freePerDay ?? 2;
   const cap = useContext(Ctx)?.config?.fairUseDay ?? 10;
-  useEffect(() => { if (me?.signedIn && !me.unlimited && me.welcome != null) setN(me.welcome); }, [me]);
+  useEffect(() => {
+    if (me?.signedIn && !me.unlimited && me.welcome != null) setN(me.welcome);
+    else if (me?.unlimited && new URLSearchParams(location.search).get('pv') === 'welcome') setN(me.freePerDay ?? 2); // owner preview
+  }, [me]);
   // Onboarding already said the first lesson is free and started it: no sheet; install waits for Home.
   useEffect(() => {
     if (skip && n != null) {

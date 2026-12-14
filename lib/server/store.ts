@@ -23,11 +23,17 @@ export interface LessonRow {
   hidden?: boolean;
   hidden_reason?: string | null;
   error?: string | null;
+  ai_first?: boolean;
+  guide?: string | null;
+  parent_id?: string | null;
+  charged_day?: string | null;
+  tags?: string | null;
+  cover?: string | null;
   plays: number;
   created_at: string;
 }
 export interface StepRow { status: 'generating' | 'ready' | 'failed'; data: Step | null; started_at: string }
-export interface LibItem { id: string; slug: string | null; title: string; subject: string | null; query: string; step_count: number | null; duration_s: number | null; plays: number; score?: number }
+export interface LibItem { id: string; slug: string | null; title: string; subject: string | null; query: string; step_count: number | null; duration_s: number | null; plays: number; cover?: string | null; score?: number }
 
 export type Claim = 'claimed' | 'ready' | 'busy';
 const STALE_MS = 150_000;
@@ -42,7 +48,7 @@ export interface Store {
   failStep(id: string, idx: number): Promise<void>;
   allSteps(id: string): Promise<Step[]>;
   library(limit: number): Promise<LibItem[]>;
-  search(q: string, embedding: number[] | null, limit: number): Promise<LibItem[]>;
+  search(q: string, embedding: number[] | null, limit: number, terms?: string): Promise<LibItem[]>;
   getAside(lessonId: string, step: number, kind: string, key: string): Promise<Seg[] | null>;
   saveAside(lessonId: string, step: number, kind: string, key: string, segs: Seg[]): Promise<void>;
   saveAudio(p: string, bytes: Buffer): Promise<string>;
@@ -103,15 +109,21 @@ class SupabaseStore implements Store {
     return (data || []).map((r) => r.data as Step);
   }
   async library(limit: number) {
-    const q = () => this.db.from('lessons').select('id,slug,title,subject,query,step_count,duration_s,plays')
+    const q = (cols = 'id,slug,title,subject,query,step_count,duration_s,plays') => this.db.from('lessons').select(cols)
       .eq('status', 'complete').order('plays', { ascending: false }).order('created_at', { ascending: false }).limit(limit);
+    // with the cover picture (migration 0013)
+    const r0 = await q('id,slug,title,subject,query,step_count,duration_s,plays,cover').eq('hidden', false);
+    if (!r0.error) return (r0.data || []) as unknown as LibItem[];
     // hidden lessons (sensitive, or hidden in Admin) never show; before migration 0008 there's no column yet
     const r = await q().eq('hidden', false);
-    if (!r.error) return (r.data || []) as LibItem[];
+    if (!r.error) return (r.data || []) as unknown as LibItem[];
     const { data } = await q();
-    return (data || []) as LibItem[];
+    return (data || []) as unknown as LibItem[];
   }
-  async search(q: string, embedding: number[] | null, limit: number) {
+  async search(q: string, embedding: number[] | null, limit: number, terms = '') {
+    // meaning-aware search (migration 0013); the older one if it isn't there yet
+    const r2 = await this.db.rpc('search_lessons2', { q, terms, lim: limit });
+    if (!r2.error) return (r2.data || []) as LibItem[];
     const { data, error } = await this.db.rpc('search_lessons', { q, q_embedding: embedding ? JSON.stringify(embedding) : null, lim: limit });
     if (error) throw error;
     return (data || []) as LibItem[];

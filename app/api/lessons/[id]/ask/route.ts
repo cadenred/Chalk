@@ -35,16 +35,15 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
     const limited = await rateLimit(req, 'ask', LIMITS.ask, user.id);
     if (limited) return limited;
     const { count } = await admin().from('questions').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('lesson_id', id);
-    let cap = user.guest ? Math.min(3, env.asksPerLesson) : env.asksPerLesson;
+    let cap = env.asksPerLesson;
     if (!user.owner && !user.guest && (count ?? 0) >= cap) {
       // Pass holders have unlimited questions, with a quiet fair-use ceiling.
       const { data: pr } = await admin().from('profiles').select('pass_until').eq('id', user.id).maybeSingle();
       if (pr?.pass_until && new Date(pr.pass_until).getTime() > Date.now()) cap = env.asksPerLesson * 4;
     }
-    if (user.guest && (count ?? 0) >= cap) return fail(429, 'Sign in to keep asking. Your account gets more questions in every lesson.', 'guest_limit');
-    if (!user.owner && (count ?? 0) >= cap) return fail(429, cap > env.asksPerLesson ? "That's a lot of questions on one lesson. Start a follow-up lesson to keep going." : `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
+    if (!user.owner && !user.guest && (count ?? 0) >= cap) return fail(429, cap > env.asksPerLesson ? "That's a lot of questions on one lesson. Start a follow-up lesson to keep going." : `That's the ${env.asksPerLesson} questions for this lesson. Start a follow-up lesson to keep going.`, 'limit');
     await admin().from('questions').insert({ user_id: user.id, lesson_id: id, question });
-    await applyPriority({ userId: user.id, owner: user.owner, guest: user.guest, aiMode: user.aiMode }).catch(() => {});
+    await applyPriority({ userId: user.id, owner: user.owner, guest: user.guest, aiMode: user.aiMode, lessonId: id }).catch(() => {});
   }
   else {
     const limited = await rateLimit(req, 'ask', LIMITS.ask);

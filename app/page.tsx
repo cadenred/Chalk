@@ -1,4 +1,6 @@
 'use client';
+import { mark } from '@/lib/client/funnel';
+import { NetError, OFFLINE_MSG, fetchT, isOffline } from '@/lib/client/net';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/Icon';
@@ -13,6 +15,7 @@ import { AgreeLine } from '@/components/LegalPage';
 import { refillIn } from '@/lib/client/refill';
 import { googleSignIn } from '@/lib/client/signin';
 import { turnstileToken } from '@/lib/client/turnstile';
+import { PassLapseSheet } from '@/components/Feedback';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
 
@@ -28,6 +31,7 @@ function Home() {
   const [sheet, setSheet] = useState<{ text: string; clarify?: Clarify; guest?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [signIn, setSignIn] = useState<string | null>(null); // the question waiting for sign-in
+  const [signWhy, setSignWhy] = useState<string | null>(null); // why a guest lesson couldn't start, in plain words
   const [gBusy, setGBusy] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const lis = useRef<Listening | null>(null);
@@ -66,6 +70,7 @@ function Home() {
       if (!m?.signedIn) {
         // Guest mode: one new lesson per phone per day without signing in. After that, sign in right here.
         if (config.guest && (m?.guestLeft ?? 0) > 0) { setSheet({ text, guest: true }); return; }
+        setSignWhy(config.guest && !m?.guest ? 'This phone has already had its free lesson today.' : null);
         setSignIn(text); return;
       }
       // Show the confirm sheet now; the meaning check runs while it's open.
@@ -110,7 +115,7 @@ function Home() {
 
   async function intent(text: string): Promise<Clarify | null> {
     try {
-      const r = await fetch('/api/intent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) });
+      const r = await fetchT('/api/intent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) });
       const j = await r.json();
       if (j.about) { router.push('/l/about'); return null; }
       return j.clarify ?? null;
@@ -118,31 +123,46 @@ function Home() {
   }
 
   // A guest's first lesson: make a private guest login first (silently; an invisible bot check if it's set up).
-  async function guestLogin() {
-    if (me?.guest) return true;
+  // Returns null when it worked, otherwise the reason in plain words.
+  async function guestLogin(): Promise<string | null> {
+    if (me?.guest) return null;
     const sb = supabase();
-    if (!sb) return false;
+    if (!sb) return 'Chalk couldn\u2019t start a guest lesson here.';
+    if (!navigator.onLine) return 'You\u2019re offline. Connect to start a lesson.';
     const captchaToken = config?.turnstileKey ? await turnstileToken(config.turnstileKey) : null;
+    if (config?.turnstileKey && !captchaToken) return 'This browser didn\u2019t pass the quick safety check. If you opened Chalk from inside another app, open it in Chrome or Safari instead.';
     const { error } = await sb.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined);
-    if (error) { console.warn('[chalk] guest', error.message); return false; }
-    return true;
+    if (!error) return null;
+    console.warn('[chalk] guest', error.status, error.message);
+    const m = error.message || '';
+    if (error.status === 429 || /rate limit|too many/i.test(m)) return 'A lot of people are trying Chalk on your network right now.';
+    if (/captcha/i.test(m)) return 'This browser didn\u2019t pass the quick safety check. If you opened Chalk from inside another app, open it in Chrome or Safari instead.';
+    if (/anonymous.*(disabled|not enabled)/i.test(m)) return 'Trying without signing in is switched off right now.';
+    return `Couldn\u2019t start a guest lesson (${m.slice(0, 80) || 'error ' + error.status}).`;
   }
 
   async function start(text: string) {
+    if (isOffline()) { toast(OFFLINE_MSG + ' Lessons you\u2019ve watched still play from My lessons and the Library.'); return; }
     setBusy(true);
     unlockAudio();
     try {
-      if (sheet?.guest && !(await guestLogin())) { setSheet(null); setSignIn(text); return; }
-      const r = await fetch('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) });
+      if (sheet?.guest) {
+        const why = await guestLogin();
+        if (why) { setSheet(null); setSignWhy(why); setSignIn(text); return; }
+      }
+      const t0 = Date.now();
+      const r = await fetchT('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) }, 25000);
       const j = await r.json().catch(() => ({ error: `The server had a problem (error ${r.status}).` }));
-      if (j.code === 'guest_limit') { refreshMe(); setSignIn(text); return; }
+      if (j.code === 'guest_limit') { refreshMe(); setSignWhy(j.why || null); setSignIn(text); return; }
       if (r.status === 402) { router.push('/credits?wall=1'); return; }
       if (r.status === 401) { router.push('/login?next=' + encodeURIComponent('/?q=' + text)); return; }
       if (!r.ok) { toast(j.error || 'Could not start that lesson.'); return; }
       refreshMe();
+      mark('start', { lesson: j.id });
+      try { sessionStorage.setItem('chalk_t0_' + j.id, String(t0)); } catch { /* ignore */ }
       router.push(`/l/${j.id}?live=1`);
-    } catch {
-      toast("Can't reach the server. Check your connection and try again.");
+    } catch (e) {
+      toast(e instanceof NetError ? e.message : "Can't reach the server. Check your connection and try again.");
     } finally {
       setBusy(false);
       setSheet(null);
@@ -171,6 +191,25 @@ function Home() {
   // Signed-out visitors see the landing page; signed-in users get the search. Wait until we know which.
   // ?landing=1 previews it while signed in. In local mode (no accounts) it shows until "Try it free" is tapped once.
   const wantsAsk = !!(sp.get('q') || sp.get('new'));
+  // Owner previews from Admin: sign-in sheet, a guest who couldn't start, the daily cap message.
+  useEffect(() => {
+    if (!me?.unlimited) return;
+    const pv = sp.get('pv');
+    if (pv === 'signin' || pv === 'guestfail') { setSignWhy(pv === 'guestfail' ? 'This phone has already had its free lesson today.' : null); setSignIn('How does a transistor work?'); }
+    if (pv === 'cap') toast(`You've made ${config?.fairUseDay ?? 10} new lessons today. More tomorrow, and the library is always free.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me?.unlimited]);
+  // The search bar stays put when the keyboard opens: Home keeps the height it had before the keyboard,
+  // so the bar only moves if the keyboard would cover it (the browser then lifts it just above).
+  useEffect(() => {
+    const typing = () => { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
+    const set = () => { if (!typing()) document.documentElement.style.setProperty('--hh', `${window.innerHeight}px`); };
+    set();
+    window.addEventListener('resize', set);
+    window.addEventListener('orientationchange', set);
+    return () => { window.removeEventListener('resize', set); window.removeEventListener('orientationchange', set); };
+  }, []);
+
   if (sp.get('landing') === '1') return <Landing />;
   if (!wantsAsk) {
     if (!config || !me) return <main className="screen home" aria-busy="true" />;
@@ -187,8 +226,9 @@ function Home() {
   const canStart = local || !!me?.unlimited || !!me?.pass || left > 0 || credits > 0;
   const note = me?.unlimited ? 'Unlimited on your account.' : me?.pass ? `Included in your ${me.pass.name}.` : left > 0 ? `Uses 1 of today's ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} lessons.` : `You've used today's free lessons. They refill ${refillIn()}.`;
   return (
-    <main className="screen home">
+    <main className={'screen home' + (me?.unlimited && config?.mode === 'full' ? ' wash' : '')}>
       <Menu />
+      {!sheet && !signIn && <PassLapseSheet />}
       {config?.mode === 'full' && me && !me.signedIn && (
         <button className="loginpill" onClick={() => google('')} disabled={gBusy}>{gBusy && !signIn ? 'One moment…' : 'Log in'}</button>
       )}
@@ -216,6 +256,7 @@ function Home() {
             <div className="grab" />
             <h3 className="hand">{me?.guest || (config?.guest && me?.guestLeft === 0) ? 'Sign in to keep going' : 'Sign in to start this lesson'}</h3>
             <p className="muted">&ldquo;{signIn}&rdquo;</p>
+            {signWhy && <p className="muted" role="status">{signWhy} Sign in with Google to start straight away.</p>}
             <p className="muted">{me?.guest ? `Sign in to keep your lesson and get ${perDayText} every day.` : `It\u2019s free with your Google account, and you get ${perDayText} every day.`} Chalk keeps your Google name, email and photo for your account.</p>
             <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 14 }} onClick={() => google(signIn)} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
             <AgreeLine />
