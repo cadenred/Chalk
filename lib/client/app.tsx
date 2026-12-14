@@ -194,10 +194,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       root.style.setProperty('--kb', `${kb}px`);
       root.classList.toggle('kb', kb > 80);
     };
+    // Whatever box you're typing in stays fully visible above the keyboard: sheets are lifted by CSS (--kb),
+    // and if the box is still covered (deep in a sheet, low on a page) it's scrolled into view. Nothing moves if it isn't covered.
+    let t = 0;
+    const ensure = () => {
+      const a = document.activeElement as HTMLInputElement | null;
+      if (!a || !(a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit|range|color)$/.test(a.type)))) return;
+      const r = a.getBoundingClientRect();
+      const top = vv.offsetTop + 8, bottom = vv.offsetTop + vv.height - 12;
+      if (r.bottom > bottom || r.top < top) a.scrollIntoView({ block: r.height > vv.height * 0.6 ? 'start' : 'center', behavior: 'smooth' });
+    };
+    const later = (ms: number) => { clearTimeout(t); t = window.setTimeout(ensure, ms); };
+    const onResize = () => { set(); later(60); };
+    const onFocus = () => later(320); // after the keyboard has slid up
     set();
-    vv.addEventListener('resize', set);
+    vv.addEventListener('resize', onResize);
     vv.addEventListener('scroll', set);
-    return () => { vv.removeEventListener('resize', set); vv.removeEventListener('scroll', set); };
+    document.addEventListener('focusin', onFocus);
+    return () => { clearTimeout(t); vv.removeEventListener('resize', onResize); vv.removeEventListener('scroll', set); document.removeEventListener('focusin', onFocus); };
   }, []);
   // the funnel: opened the app (once a day), signed in (once)
   useEffect(() => {

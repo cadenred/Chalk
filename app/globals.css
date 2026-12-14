@@ -604,3 +604,7 @@ html.kb .listen.typed { position: fixed; bottom: calc(var(--kb, 0px) + 10px); z-
 .help-foot a.lk { text-decoration: underline; color: inherit; }
 .wa-ic { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); color: var(--ink); }
 .wa-ic svg { width: 22px; height: 22px; }
+/* keyboard open: room to scroll a low box above it, and sheets scroll to it smoothly */
+html.kb body { padding-bottom: var(--kb, 0px); }
+html.kb .sheet { scroll-padding-bottom: 24px; }
+html.kb .player { bottom: var(--kb, 0px); } /* lesson cards with a text box (rating note, report, "what happened") stay above the keyboard */
