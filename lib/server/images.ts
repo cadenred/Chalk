@@ -46,11 +46,12 @@ async function wikimedia(q: string): Promise<FoundImage[]> {
   return out;
 }
 
-async function openverse(q: string): Promise<FoundImage[]> {
+async function openverse(q: string, photo = false): Promise<FoundImage[]> {
   const u = new URL('https://api.openverse.org/v1/images/');
   u.searchParams.set('q', q);
   u.searchParams.set('page_size', '10');
   u.searchParams.set('mature', 'false');
+  if (photo) u.searchParams.set('category', 'photograph');
   const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(3500) });
   if (!res.ok) return [];
   const j = (await res.json()) as { results?: { url: string; title?: string; thumbnail?: string; width?: number; height?: number; creator?: string; license: string; license_version?: string; foreign_landing_url: string; provider?: string }[] };
@@ -89,6 +90,29 @@ export async function findImages(q: string): Promise<FoundImage[]> {
     if (r.length) return r;
   }
   return [];
+}
+
+/**
+ * A colourful photo for a library card: a real photograph (not a diagram, map or logo), wider than tall,
+ * from Wikimedia Commons or Openverse, with its credit. Null when nothing good turns up.
+ */
+export async function findPhoto(q: string): Promise<FoundImage | null> {
+  if (env.fakeAi && process.env.CHALK_FAKE_IMAGE) return (await findImages(q))[0] ?? null;
+  const bad = /\b(map|diagram|logo|chart|graph|scheme|schematic|icon|flag|coat of arms|seal|svg|plan|drawing|table|text|page|scan|document|manuscript|stamp)\b/i;
+  const good = (i: FoundImage) => i.width >= i.height * 1.15 && i.width >= 400 && !bad.test(`${i.source.title || ''} ${i.url}`);
+  const safe = (list: FoundImage[]) => list.filter((i) => allowedImage(i.url)).map((i) => ({ ...i, sourceUrl: safeLink(i.sourceUrl) || '', source: { ...i.source, url: safeLink(i.source.url) } }));
+  const wiki = async (t: string) => (await wikimedia(`${t} filetype:bitmap`)).filter((i) => /\.jpe?g/i.test(i.url));
+  const words = q.trim().split(/\s+/);
+  const tries = [q.trim(), ...(words.length > 2 ? [words.slice(0, 2).join(' ')] : [])];
+  const all = [
+    ...tries.map((t) => wiki(t).then(safe).catch(() => [] as FoundImage[])),
+    openverse(q, true).then(safe).catch(() => [] as FoundImage[]),
+  ];
+  for (const pr of all) {
+    const pick = (await pr).find(good);
+    if (pick) return pick;
+  }
+  return null;
 }
 
 /** Resolve with the promise, or with the fallback after ms milliseconds, whichever comes first. */

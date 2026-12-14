@@ -29,11 +29,13 @@ export interface LessonRow {
   charged_day?: string | null;
   tags?: string | null;
   cover?: string | null;
+  cover_credit?: string | null;
+  cover_at?: string | null;
   plays: number;
   created_at: string;
 }
 export interface StepRow { status: 'generating' | 'ready' | 'failed'; data: Step | null; started_at: string }
-export interface LibItem { id: string; slug: string | null; title: string; subject: string | null; query: string; step_count: number | null; duration_s: number | null; plays: number; cover?: string | null; score?: number }
+export interface LibItem { id: string; slug: string | null; title: string; subject: string | null; query: string; step_count: number | null; duration_s: number | null; plays: number; cover?: string | null; cover_credit?: string | null; score?: number }
 
 export type Claim = 'claimed' | 'ready' | 'busy';
 const STALE_MS = 150_000;
@@ -111,7 +113,9 @@ class SupabaseStore implements Store {
   async library(limit: number) {
     const q = (cols = 'id,slug,title,subject,query,step_count,duration_s,plays') => this.db.from('lessons').select(cols)
       .eq('status', 'complete').order('plays', { ascending: false }).order('created_at', { ascending: false }).limit(limit);
-    // with the cover picture (migration 0013)
+    // with the card photo and its credit (migrations 0013 and 0015)
+    const r1 = await q('id,slug,title,subject,query,step_count,duration_s,plays,cover,cover_credit').eq('hidden', false);
+    if (!r1.error) return (r1.data || []) as unknown as LibItem[];
     const r0 = await q('id,slug,title,subject,query,step_count,duration_s,plays,cover').eq('hidden', false);
     if (!r0.error) return (r0.data || []) as unknown as LibItem[];
     // hidden lessons (sensitive, or hidden in Admin) never show; before migration 0008 there's no column yet

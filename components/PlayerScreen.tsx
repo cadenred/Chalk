@@ -105,6 +105,8 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   const [skipFx, setSkipFx] = useState<{ side: number; key: number } | null>(null);
   const [srcSheet, setSrcSheet] = useState<ImageSource | null>(null);
   const holding = useRef(false);
+  const autoStop = useRef<number | null>(null);
+  const pttUpRef = useRef<(() => void) | null>(null);
   const trk = useRef<Tracker | null>(null);
   const stepRef = useRef(-1);
   const T = (k: TrackKind) => trk.current?.push(k, stepRef.current);
@@ -257,18 +259,22 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       return;
     }
     lis.current = l;
-    setListen({ text: '', label: "Listening. Release when you're done.", typed: false });
+    setListen({ text: '', label: "Listening. Tap the mic when you're done.", typed: false });
+    // stop by itself after a minute, in case they forget
+    if (autoStop.current) clearTimeout(autoStop.current);
+    autoStop.current = window.setTimeout(() => pttUpRef.current?.(), 60000);
   }, [config, me, toast]);
 
   const pttUp = useCallback(async () => {
     if (!holding.current) return;
     holding.current = false;
+    if (autoStop.current) { clearTimeout(autoStop.current); autoStop.current = null; }
     const l = lis.current;
     lis.current = null;
     setListen((s) => (s ? { ...s, label: 'Got it' } : s));
     try {
       const text = ((await l?.stop()) || '').trim();
-      if (!text) { setListen(null); toast("Didn't catch that. Hold the mic while you speak."); P()?.releaseHold(true); return; }
+      if (!text) { setListen(null); toast("Didn't catch that. Tap the mic, speak, then tap it again."); P()?.releaseHold(true); return; }
       setListen({ text, label: 'Got it', typed: false });
       setTimeout(() => { setListen(null); askOrSteer(text); }, 500);
     } catch (err) {
@@ -277,6 +283,12 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       P()?.releaseHold(true);
     }
   }, [toast]);
+  useEffect(() => { pttUpRef.current = pttUp; }, [pttUp]);
+  /** The mic: tap to start listening, tap again to send. */
+  const pttTap = useCallback((e?: React.MouseEvent | KeyboardEvent) => {
+    e?.preventDefault();
+    if (holding.current) pttUp(); else pttDown();
+  }, [pttDown, pttUp]);
 
   /** Keyboard button: pause and type a question instead of speaking it. */
   const typeQ = useCallback(() => {
@@ -323,13 +335,13 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.code === 'Space' && !e.repeat && t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA') pttDown(e);
+      if (e.code === 'Space' && !e.repeat && t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA' && t.tagName !== 'BUTTON') pttTap(e);
     };
-    const up = (e: KeyboardEvent) => { if (e.code === 'Space') pttUp(); };
+    const up = () => undefined;
     document.addEventListener('keydown', down);
     document.addEventListener('keyup', up);
     return () => { document.removeEventListener('keydown', down); document.removeEventListener('keyup', up); };
-  }, [pttDown, pttUp]);
+  }, [pttTap]);
 
   /* ---------- tap or circle anything on the board ---------- */
   const gest = useRef<{ pts: { x: number; y: number }[]; x: number; y: number; lasso: SVGPathElement | null } | null>(null);
@@ -481,7 +493,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
               {!ns && card?.kind === 'end' && (
                 <>
                   <h3>That&rsquo;s the lesson</h3>
-                  {card.live && <p>{meta?.hidden ? 'This topic stays private, so it isn\u2019t added to the public library.' : 'It\u2019s saved to the library, so anyone who asks the same thing can watch it free.'}</p>}
+                  {card.live && <p>{meta?.hidden ? 'This topic stays private, so it isn\u2019t added to the public library.' : 'Your lesson is saved to the library.'}</p>}
                   {me?.guest || pv === 'end_guest' ? (
                     <>
                       <p>Sign in to keep this lesson and get {perDayText} every day.</p>
@@ -568,8 +580,8 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
         <button className="round" aria-label={v?.paused ? 'Play' : 'Pause'} onClick={() => P()?.togglePlay()}><Icon name={v?.paused ? 'play' : 'pause'} /></button>
         <button className="tb" onClick={() => { T('simpler'); P()?.simpler(); }} disabled={!v || v.step < 0}>Simpler</button>
         <button
-          className={'round silver ptt' + (listen && !listen.typed ? ' live' : '')} aria-label="Hold to ask a question"
-          onPointerDown={pttDown} onPointerUp={pttUp} onPointerCancel={pttUp} onPointerLeave={pttUp} onContextMenu={(e) => e.preventDefault()}
+          className={'round silver ptt' + (listen && !listen.typed ? ' live' : '')} aria-label={listen && !listen.typed ? 'Stop and send your question' : 'Ask a question'} aria-pressed={!!(listen && !listen.typed)}
+          onClick={pttTap} onContextMenu={(e) => e.preventDefault()}
         ><Icon name="mic" /></button>
         <button className="tb" onClick={() => setOutlineOpen(true)}>Outline</button>
         <button className="round" aria-label="Type a question" onClick={typeQ} disabled={!v || v.step < 0}><Icon name="keyboard" /></button>

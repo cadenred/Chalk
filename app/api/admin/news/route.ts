@@ -12,13 +12,14 @@ const Body = z.object({
   body: z.string().trim().min(1).max(1200),
   to: z.string().trim().max(200).optional(), // empty = everyone; a user id or an email
   ends: z.string().datetime().nullable().optional(),
+  art: z.number().int().min(0).max(19).nullable().optional(), // which of the 20 photos; null = take turns
 });
 
 /** Owner: every message sent, newest first. */
 export async function GET() {
   const o = await requireOwner();
   if (o instanceof Response) return o;
-  const { data, error } = await admin().from('announcements').select('id,title,body,to_user,created_at,ends_at').order('created_at', { ascending: false }).limit(200);
+  const { data, error } = await admin().from('announcements').select('*').order('created_at', { ascending: false }).limit(200);
   if (error) return fail(500, `Could not read messages: ${error.message}. Did you run the 0014 migration?`);
   const ids = [...new Set((data || []).map((n) => n.to_user).filter(Boolean))] as string[];
   const names = new Map<string, string>();
@@ -46,8 +47,10 @@ export async function POST(req: Request) {
       if (!to) return fail(404, 'No one with that email has signed in.');
     }
   }
-  const { data, error } = await admin().from('announcements').insert({ title: b.title || null, body: b.body, to_user: to, ends_at: b.ends ?? null }).select('id').single();
-  if (error) return fail(500, `Could not send: ${error.message}. Did you run the 0014 migration?`);
+  const row = { title: b.title || null, body: b.body, to_user: to, ends_at: b.ends ?? null };
+  let { data, error } = await admin().from('announcements').insert({ ...row, art: b.art ?? null }).select('id').single();
+  if (error && /art/.test(error.message)) ({ data, error } = await admin().from('announcements').insert(row).select('id').single()); // before migration 0015
+  if (!data) return fail(500, `Could not send: ${error?.message}. Did you run the 0014 migration?`);
   return json({ ok: true, id: data.id });
 }
 

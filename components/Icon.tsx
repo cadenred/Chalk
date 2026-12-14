@@ -33,7 +33,20 @@ function path(n: string) {
   return d;
 }
 
+/* Smooth (non-pixel) icons, 24x24 outlines. Only the thumbs, at Dylan's ask; everything else stays pixel. */
+const SMOOTH: Record<string, string> = {
+  thumbup: 'M7 10v11M7 10l4-7c1.4 0 2.5 1.1 2.3 2.5L12.8 9H18.5a2 2 0 0 1 2 2.3l-1.3 7.6A2.5 2.5 0 0 1 16.7 21H7M7 10H4.5A1.5 1.5 0 0 0 3 11.5v8A1.5 1.5 0 0 0 4.5 21H7',
+  thumbdown: 'M17 14V3M17 14l-4 7c-1.4 0-2.5-1.1-2.3-2.5L11.2 15H5.5a2 2 0 0 1-2-2.3l1.3-7.6A2.5 2.5 0 0 1 7.3 3H17M17 14h2.5a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 19.5 3H17',
+};
+
 export function Icon({ name, className }: { name: string; className?: string }) {
+  if (SMOOTH[name]) {
+    return (
+      <svg className={'px smooth' + (className ? ' ' + className : '')} viewBox="0 0 24 24" aria-hidden="true">
+        <path d={SMOOTH[name]} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
   return (
     <svg className={'px' + (className ? ' ' + className : '')} viewBox="0 0 11 11" aria-hidden="true">
       <path d={path(name)} />

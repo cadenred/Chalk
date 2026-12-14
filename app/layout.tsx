@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [{ media: '(prefers-color-scheme: light)', color: '#f1f1ee' }, { media: '(prefers-color-scheme: dark)', color: '#0c0d0e' }], width: 'device-width', initialScale: 1, viewportFit: 'cover', interactiveWidget: 'resizes-content' };
+  themeColor: [{ media: '(prefers-color-scheme: light)', color: '#f1f1ee' }, { media: '(prefers-color-scheme: dark)', color: '#0c0d0e' }], width: 'device-width', initialScale: 1, viewportFit: 'cover', interactiveWidget: 'overlays-content' }; // the keyboard covers the page instead of shrinking it; lib/client/app.tsx lifts sheets and inputs above it (--kb)
 
 /** Theme: 'system' (follows the phone), 'light' or 'dark', saved per device under chalk_theme. */
 const THEME_SCRIPT = `(function(){try{

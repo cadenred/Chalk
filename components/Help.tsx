@@ -23,7 +23,7 @@ export function HelpButton({ corner }: { corner?: boolean }) {
 }
 
 const GUIDE: { icon: string; title: string; text: string }[] = [
-  { icon: 'mic', title: 'Ask out loud', text: 'Hold the mic, speak, let go. The lesson pauses and answers on the board.' },
+  { icon: 'mic', title: 'Ask out loud', text: 'Tap the mic, speak, then tap it again. The lesson pauses and answers on the board.' },
   { icon: 'keyboard', title: 'Or type it', text: 'Tap the keyboard button to type a question instead.' },
   { icon: 'lesson', title: 'Tap or circle', text: 'Tap anything drawn, or circle it, to hear how it came up.' },
   { icon: 'replay', title: 'Simpler', text: 'Hear the current step again in plainer words.' },
@@ -33,7 +33,7 @@ const GUIDE: { icon: string; title: string; text: string }[] = [
 const FAQ: { q: string; a: string }[] = [
   { q: 'How does paying work?', a: 'A new lesson is one Chalk builds just for you. You get {free} every day, refilled at midnight. Want more? A pass gives you {cap} for a set time: a day (24 hours from when you pay), a week, a month or 3 months. You pay once with mobile money and nothing renews. Lessons already in the library are always free to watch. Questions during a lesson are included: up to {asks} per lesson, or {asks4} on a pass.' },
   { q: 'Why did a lesson fail?', a: 'Usually a weak connection or the AI being busy. Tap Retry on the step that failed; earlier steps are kept. If the very first step fails, that lesson is given back automatically: it doesn\u2019t count toward your free lessons or your pass. Retrying it counts as a new try.' },
-  { q: 'What happens to my questions?', a: 'Your question is sent to the AI service that writes the lesson, and the narration to a voice service. Finished lessons join the shared library so others can watch them, except sensitive topics, which stay private. Your name and account are never shown on a lesson.' },
+  { q: 'What happens to my questions?', a: 'Your question is sent to the AI service that writes the lesson, and the narration to a voice service. Finished lessons are saved to the library, except sensitive topics, which stay private. Your name and account are never shown on a lesson.' },
   { q: 'Can I get a refund?', a: 'A lesson that fails on its first step is given back automatically. Payments for a pass aren\u2019t refunded automatically. If a payment went wrong, message us on WhatsApp with the time and amount and we\u2019ll look into it.' },
   { q: 'What does Chalk keep about me?', a: 'Your Google name, email and photo, the lessons you make, the questions you ask, your payments and the MoMo number you paid with, and a scrambled ID for your phone and network so free lessons stay fair. The app owner can see these to run Chalk. Nothing is sold. Questions go to the AI and voice services that make the lesson.' },
   { q: 'Does it work offline?', a: 'Lessons you have watched are saved on your phone and usually replay without data, unless your phone clears its storage. New lessons and questions need a connection.' },

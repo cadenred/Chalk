@@ -203,7 +203,9 @@ function Home() {
   // so the bar only moves if the keyboard would cover it (the browser then lifts it just above).
   useEffect(() => {
     const typing = () => { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
-    const set = () => { if (!typing()) document.documentElement.style.setProperty('--hh', `${window.innerHeight}px`); };
+    const root = document.documentElement;
+    // first value always (the box may already be focused when Home opens), then only while not typing
+    const set = () => { if (!typing() || !root.style.getPropertyValue('--hh')) root.style.setProperty('--hh', `${window.innerHeight}px`); };
     set();
     window.addEventListener('resize', set);
     window.addEventListener('orientationchange', set);

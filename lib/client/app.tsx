@@ -183,6 +183,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch { /* ignore */ }
   }, [path]);
 
+  // The on-screen keyboard: how much of the bottom it covers (--kb), so sheets and the question bar sit just above it.
+  // The page itself doesn't move unless the keyboard would cover what you're typing in (the browser then lifts it).
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const root = document.documentElement;
+    const set = () => {
+      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      root.style.setProperty('--kb', `${kb}px`);
+      root.classList.toggle('kb', kb > 80);
+    };
+    set();
+    vv.addEventListener('resize', set);
+    vv.addEventListener('scroll', set);
+    return () => { vv.removeEventListener('resize', set); vv.removeEventListener('scroll', set); };
+  }, []);
   // the funnel: opened the app (once a day), signed in (once)
   useEffect(() => {
     if (!me || config?.mode !== 'full' || me.unlimited) return;

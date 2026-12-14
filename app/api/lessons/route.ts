@@ -21,6 +21,7 @@ export async function GET(req: Request) {
   try {
     if (!q) {
       const items = await store.library(60);
+      after(() => backfillTags(3).catch(() => 0)); // older lessons get their card photo and search words a few at a time
       return json({ items: [demoItem, aboutItem, ...items] });
     }
     const limited = await rateLimit(req, 'search', LIMITS.search);

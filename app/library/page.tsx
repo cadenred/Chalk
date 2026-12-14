@@ -1,4 +1,5 @@
 'use client';
+import { TopicIcon } from '@/components/TopicIcon';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
@@ -6,7 +7,7 @@ import { useApp } from '@/lib/client/app';
 import { byStudy } from '@/lib/study';
 import { cached, keep } from '@/lib/client/net';
 
-interface Item { id: string; slug?: string | null; title: string; subject?: string | null; query?: string; step_count?: number | null; duration_s?: number | null; cover?: string | null }
+interface Item { id: string; slug?: string | null; title: string; subject?: string | null; query?: string; step_count?: number | null; duration_s?: number | null; cover?: string | null; cover_credit?: string | null }
 
 const mins = (s?: number | null) => (s ? `${Math.max(1, Math.round(s / 60))} min` : '');
 const KEY = 'chalk_lib';
@@ -69,8 +70,9 @@ export default function Library() {
                   <span className="lc-m">{[l.step_count ? `${l.step_count} steps` : '', mins(l.duration_s)].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className="lc-p" aria-hidden="true">
-                  {l.cover ? <img src={l.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /> : null}
-                  <i>{(l.title || '?').trim().charAt(0)}</i>
+                  <TopicIcon text={`${l.subject || ''} ${l.title} ${l.query || ''}`} />
+                  {l.cover ? <img src={l.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { const im = e.currentTarget as HTMLImageElement; im.style.display = 'none'; (im.nextElementSibling as HTMLElement | null)?.remove(); }} /> : null}
+                  {l.cover && l.cover_credit && <small className="lc-cr">{l.cover_credit}</small>}
                 </span>
               </Link>
             </li>

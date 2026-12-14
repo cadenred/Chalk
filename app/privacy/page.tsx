@@ -28,7 +28,7 @@ export default function Privacy() {
           'To fix problems and improve lessons.',
         ], 'Chalk does not sell your data and does not use it for advertising.'] },
         { h: 'The public library', p: [
-          'Lessons people create can be added to the public library so anyone who asks the same thing can watch them free. Library lessons never show your name, email or photo.',
+          'Lessons people create can be added to the public library. Library lessons never show your name, email or photo.',
           'Sensitive or personal topics (for example sexual health or mature subjects) are still taught, but kept private and left out of the library and search.',
           'Explanations and simpler versions made during a lesson may be saved with that lesson, without your name, so they load faster next time.',
         ] },
