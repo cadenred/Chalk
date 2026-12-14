@@ -1,43 +1,25 @@
 import 'server-only';
-import { findPhoto } from './images';
+import { env } from './env';
 import { admin } from './supabase';
 
-/** What the 20 message photos show, until the owner swaps one in Admin -> Messages. */
-export const THEMES = [
-  'chalkboard mathematics', 'open notebook pen', 'circuit board closeup', 'laboratory glassware', 'night sky stars',
-  'globe', 'stack of books', 'microscope', 'light bulb', 'city at night',
-  'leaf macro', 'student desk studying', 'ocean waves', 'mountains landscape', 'modern architecture',
-  'telescope', 'colored pencils', 'earth from space', 'old library', 'gears machinery',
-];
+/** The built-in message pictures (Dylan's set, in public/news). Messages take turns through them. */
+export const BUILTIN = Array.from({ length: 17 }, (_, i) => `/news/${i + 1}.webp`);
 
-export interface NewsPhoto { slot: number; query: string; url: string | null; credit: string | null; source_url: string | null }
+export interface NewsImage { id: number | null; url: string; builtin: boolean }
 
-/** The 20 photos. Missing ones are looked up (a few at a time) and saved. Empty list before migration 0015. */
-export async function newsPhotos(fill = true): Promise<NewsPhoto[]> {
-  const db = admin();
-  const { data, error } = await db.from('news_photos').select('slot,query,url,credit,source_url').order('slot');
-  if (error) return [];
-  const have = new Map((data || []).map((p) => [p.slot as number, p as NewsPhoto]));
-  const list: NewsPhoto[] = THEMES.map((q, slot) => have.get(slot) || { slot, query: q, url: null, credit: null, source_url: null });
-  if (!fill) return list;
-  const missing = list.filter((p) => !p.url).slice(0, 8);
-  await Promise.all(missing.map(async (p) => {
-    const got = await findPhoto(p.query).catch(() => null);
-    if (!got) return;
-    Object.assign(p, { url: got.url, credit: got.credit, source_url: got.sourceUrl || null });
-    await db.from('news_photos').upsert({ ...p, updated_at: new Date().toISOString() }).then(() => undefined, () => undefined);
-  }));
-  return list;
+/** Every picture a message can use: the built-in set, then uploads (newest first). */
+export async function newsImages(): Promise<NewsImage[]> {
+  const { data } = await admin().from('news_images').select('id,url').order('created_at', { ascending: false }).limit(300)
+    .then((r) => (r.error ? { data: [] } : r));
+  return [...BUILTIN.map((url) => ({ id: null, url, builtin: true })), ...((data || []) as { id: number; url: string }[]).map((r) => ({ id: r.id, url: r.url, builtin: false }))];
 }
 
-/** Owner: look up a new photo for one slot from a new search. */
-export async function swapNewsPhoto(slot: number, query: string): Promise<NewsPhoto | null> {
-  const got = await findPhoto(query).catch(() => null);
-  if (!got) return null;
-  const row = { slot, query, url: got.url, credit: got.credit, source_url: got.sourceUrl || null };
-  const { error } = await admin().from('news_photos').upsert({ ...row, updated_at: new Date().toISOString() });
-  return error ? null : row;
-}
+/** The picture a message shows: the one picked for it, or the next built-in one in turn. */
+export const imageFor = (id: number, image: string | null | undefined) => image || BUILTIN[id % BUILTIN.length];
 
-/** Which photo a message shows: the one picked for it, or the next in turn. */
-export const slotFor = (id: number, art: number | null | undefined) => (art != null && art >= 0 && art < 20 ? art : id % 20);
+/** Only our own pictures: the built-in set or this project's storage folder. */
+export function ownImage(url: string) {
+  if (BUILTIN.includes(url)) return true;
+  const base = env.supabaseUrl.replace(/\/$/, '');
+  return !!base && url.startsWith(`${base}/storage/v1/object/public/news-images/`);
+}

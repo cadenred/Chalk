@@ -18,11 +18,11 @@ const fileTitle = (t: string) => t.replace(/^File:/i, '').replace(/\.[a-z0-9]{2,
 // requests can be throttled or refused. Fall back to the site's own address.
 const UA = /set WIKIMEDIA_USER_AGENT/.test(env.wikimediaUA) ? `ChalkLessons/1.0 (${env.siteUrl})` : env.wikimediaUA;
 
-async function wikimedia(q: string): Promise<FoundImage[]> {
+async function wikimedia(q: string, photo = false): Promise<FoundImage[]> {
   const u = new URL('https://commons.wikimedia.org/w/api.php');
   Object.entries({
     action: 'query', format: 'json', origin: '*', generator: 'search', gsrnamespace: '6', gsrlimit: '10',
-    gsrsearch: `${q} filetype:bitmap|drawing`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '960', // 960 is one of Wikimedia's standard thumbnail sizes (others get resized or throttled)
+    gsrsearch: photo ? `${q} filetype:bitmap` : `${q} filetype:bitmap|drawing`, prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: photo ? '1280' : '960', // 960 is one of Wikimedia's standard thumbnail sizes (others get resized or throttled)
   }).forEach(([k, v]) => u.searchParams.set(k, v));
   const res = await fetch(u, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(3500) });
   if (!res.ok) return [];
@@ -98,12 +98,20 @@ export async function findImages(q: string): Promise<FoundImage[]> {
  */
 export async function findPhoto(q: string): Promise<FoundImage | null> {
   if (env.fakeAi && process.env.CHALK_FAKE_IMAGE) return (await findImages(q))[0] ?? null;
-  const bad = /\b(map|diagram|logo|chart|graph|scheme|schematic|icon|flag|coat of arms|seal|svg|plan|drawing|table|text|page|scan|document|manuscript|stamp)\b/i;
-  const good = (i: FoundImage) => i.width >= i.height * 1.15 && i.width >= 400 && !bad.test(`${i.source.title || ''} ${i.url}`);
+  const bad = /\b(map|diagram|logo|chart|graph|scheme|schematic|icon|flag|coat of arms|seal|svg|plan|drawing|table|text|page|scan|document|manuscript|stamp|screenshot|desk|office|workstation|setup|poster|banner|sign|label|collage)\b/i;
+  const good = (i: FoundImage) => i.width >= i.height * 1.15 && i.width >= 640 && !bad.test(`${i.source.title || ''} ${i.url}`);
   const safe = (list: FoundImage[]) => list.filter((i) => allowedImage(i.url)).map((i) => ({ ...i, sourceUrl: safeLink(i.sourceUrl) || '', source: { ...i.source, url: safeLink(i.source.url) } }));
-  const wiki = async (t: string) => (await wikimedia(`${t} filetype:bitmap`)).filter((i) => /\.jpe?g/i.test(i.url));
+  const wiki = async (t: string) => (await wikimedia(t, true)).filter((i) => /\.jpe?g/i.test(i.url));
   const words = q.trim().split(/\s+/);
-  const tries = [q.trim(), ...(words.length > 2 ? [words.slice(0, 2).join(' ')] : [])];
+  const short = words.length > 2 ? words.slice(0, 2).join(' ') : '';
+  // Best first: Commons' featured pictures, then its quality images, then any photo; Openverse last.
+  const tries = [
+    `${q} incategory:"Featured_pictures_on_Wikimedia_Commons"`,
+    `${q} incategory:"Quality_images"`,
+    ...(short ? [`${short} incategory:"Featured_pictures_on_Wikimedia_Commons"`, `${short} incategory:"Quality_images"`] : []),
+    q.trim(),
+    ...(short ? [short] : []),
+  ];
   const all = [
     ...tries.map((t) => wiki(t).then(safe).catch(() => [] as FoundImage[])),
     openverse(q, true).then(safe).catch(() => [] as FoundImage[]),

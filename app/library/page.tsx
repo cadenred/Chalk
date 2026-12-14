@@ -1,5 +1,4 @@
 'use client';
-import { TopicIcon } from '@/components/TopicIcon';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
@@ -70,7 +69,6 @@ export default function Library() {
                   <span className="lc-m">{[l.step_count ? `${l.step_count} steps` : '', mins(l.duration_s)].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className="lc-p" aria-hidden="true">
-                  <TopicIcon text={`${l.subject || ''} ${l.title} ${l.query || ''}`} />
                   {l.cover ? <img src={l.cover} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => { const im = e.currentTarget as HTMLImageElement; im.style.display = 'none'; (im.nextElementSibling as HTMLElement | null)?.remove(); }} /> : null}
                   {l.cover && l.cover_credit && <small className="lc-cr">{l.cover_credit}</small>}
                 </span>

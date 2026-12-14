@@ -228,7 +228,7 @@ function Home() {
   const canStart = local || !!me?.unlimited || !!me?.pass || left > 0 || credits > 0;
   const note = me?.unlimited ? 'Unlimited on your account.' : me?.pass ? `Included in your ${me.pass.name}.` : left > 0 ? `Uses 1 of today's ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} lessons.` : `You've used today's free lessons. They refill ${refillIn()}.`;
   return (
-    <main className={'screen home' + (me?.unlimited && config?.mode === 'full' ? ' wash' : '')}>
+    <main className="screen home">
       <Menu />
       {!sheet && !signIn && <PassLapseSheet />}
       {config?.mode === 'full' && me && !me.signedIn && (

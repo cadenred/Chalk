@@ -524,17 +524,6 @@ html[data-theme="light"] .onb-art.line { background: transparent; padding: 0; }
 /* Home keeps its pre-keyboard height (set from JS) so the search bar doesn't jump when typing */
 .home .center { min-height: var(--hh, 100dvh); }
 .home { min-height: var(--hh, 100dvh); }
-/* Home wash (owner preview first): soft watercolor light from the top, darkness pooling below */
-.home.wash { background:
-  radial-gradient(70% 38% at 22% -6%, rgba(255,255,255,.13), transparent 70%),
-  radial-gradient(55% 30% at 78% -4%, rgba(255,255,255,.09), transparent 72%),
-  radial-gradient(90% 45% at 50% 4%, rgba(255,255,255,.05), transparent 75%),
-  linear-gradient(180deg, #232427 0%, #141517 30%, var(--bg) 62%); }
-html[data-theme='light'] .home.wash { background:
-  radial-gradient(70% 38% at 22% -6%, rgba(255,255,255,.95), transparent 70%),
-  radial-gradient(55% 30% at 78% -4%, rgba(255,255,255,.8), transparent 72%),
-  linear-gradient(180deg, #fbfbf9 0%, var(--bg) 70%, #dcdcd7 100%); }
-
 /* Library: wide cards, words on one side and a picture from the lesson on the other */
 .libcards { list-style: none; margin: 10px 0 40px; padding: 0; display: grid; grid-template-columns: 1fr; gap: 10px; }
 .libcard { display: flex; align-items: stretch; min-height: 116px; background: var(--panel); border-radius: 26px; overflow: hidden; color: var(--ink); text-decoration: none; }
@@ -593,7 +582,7 @@ a.adm-user { text-decoration: none; }
 .adm-sum { margin: 0 0 6px; }
 .adm-sum .adm-card b { font-size: 24px; }
 .px.smooth { shape-rendering: geometricPrecision; fill: none; }
-.news-ph { position: relative; margin: 4px 0 12px; border-radius: 20px; overflow: hidden; aspect-ratio: 16 / 9; background: var(--board); }
+.news-ph { position: relative; margin: 4px 0 12px; border-radius: 22px; overflow: hidden; aspect-ratio: 4 / 3; max-height: 42dvh; width: 100%; background: var(--board); }
 .news-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .news-ph figcaption { position: absolute; right: 0; bottom: 0; max-width: 100%; padding: 3px 9px; font-size: 10px; color: #fff; background: rgba(0,0,0,.45); border-top-left-radius: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .news-ph figcaption a { color: inherit; text-decoration: none; }
@@ -609,3 +598,9 @@ a.adm-user { text-decoration: none; }
 /* keyboard open: sheets and the typed-question bar sit just above it (--kb set in lib/client/app.tsx) */
 html.kb .sheet { bottom: var(--kb, 0px); max-height: calc(100dvh - var(--kb, 0px) - 16px); padding-bottom: 14px; }
 html.kb .listen.typed { position: fixed; bottom: calc(var(--kb, 0px) + 10px); z-index: 40; max-width: 640px; margin: 0 auto; }
+
+/* Help: feedback footer with a small WhatsApp button in the corner */
+.help-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; font-size: 13px; color: var(--dim); }
+.help-foot a.lk { text-decoration: underline; color: inherit; }
+.wa-ic { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--soft); color: var(--ink); }
+.wa-ic svg { width: 22px; height: 22px; }

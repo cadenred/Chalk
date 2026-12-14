@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { fetchT, isOffline } from '@/lib/client/net';
 
-export interface News { id: number; title: string | null; body: string; created_at: string; ends_at: string | null; personal?: boolean; photo?: { url: string; credit: string | null; link: string | null } | null }
+export interface News { id: number; title: string | null; body: string; created_at: string; ends_at: string | null; personal?: boolean; photo?: { url: string } | null }
 
 const SEEN = 'chalk_news_seen';
 let cache: { at: number; news: News[]; seenAt: string | null } | null = null;
@@ -21,7 +21,7 @@ async function load(): Promise<{ news: News[]; seenAt: string | null } | null> {
   } catch { return null; }
 }
 
-const SAMPLE: News = { photo: null, id: 0, title: 'New: keep going after a lesson', body: 'When a lesson ends, tap Keep going and ask what you want next. Chalk carries on on the same board.', created_at: new Date().toISOString(), ends_at: null };
+const SAMPLE: News = { photo: { url: '/news/5.webp' }, id: 0, title: 'New: keep going after a lesson', body: 'When a lesson ends, tap Keep going and ask what you want next. Chalk carries on on the same board.', created_at: new Date().toISOString(), ends_at: null };
 
 /**
  * A message from Chalk pops up once, on the next open. If several came in since, only the newest pops up;
@@ -71,12 +71,11 @@ export function NewsPopup() {
   );
 }
 
-/** The photo above a message, with its photographer and licence. */
-export function NewsPhoto({ p }: { p: { url: string; credit: string | null; link: string | null } }) {
+/** The picture above a message. */
+export function NewsPhoto({ p }: { p: { url: string } }) {
   return (
     <figure className="news-ph">
-      <img src={p.url} alt="" referrerPolicy="no-referrer" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = 'none'; }} />
-      {p.credit && <figcaption>{p.link ? <a href={p.link} target="_blank" rel="noopener noreferrer">{p.credit}</a> : p.credit}</figcaption>}
+      <img src={p.url} alt="" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).style.display = 'none'; }} />
     </figure>
   );
 }

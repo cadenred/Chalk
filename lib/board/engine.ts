@@ -796,10 +796,7 @@ export class BoardEngine {
       rr.setAttribute('aria-label', r.label);
     }
     if (e.credit || e.sourceUrl || e.source) {
-      // plain, untappable credit line under the image
-      const line = creditLine(imageSource(e));
-      const c = el('text', { x: e.x + e.w, y: Math.min(BOARD_H - 4, e.y + e.h + 12), class: 'credit', 'text-anchor': 'end' }, g);
-      c.textContent = line.length > 70 ? line.slice(0, 68) + '…' : line;
+      // no credit text on the board (Dylan, 2026-12-14): the credit lives in the source sheet behind the "i"
       // small "i" in the image's top-right corner with its own tap zone: opens the source sheet
       const bx = e.x + e.w - 15, by = e.y + 15;
       const b = el('g', { class: 'srcbtn', 'data-src': e.id, role: 'button', 'aria-label': 'Image source' }, g);

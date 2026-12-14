@@ -149,7 +149,7 @@ export function HelpFeedback() {
       setBusy(false); if (err) toast(err); else { setSent(true); setText(''); }
     }}>
       <FbText value={text} onChange={setText} placeholder="An idea, a bug, anything" label="Send feedback" />
-      <button className="btn" style={{ width: '100%', marginTop: 10 }} disabled={busy || !text.trim()}>{busy ? 'Sending…' : 'Send feedback'}</button>
+      <button className={'btn' + (text.trim() ? ' pri' : '')} style={{ width: '100%', marginTop: 10 }} disabled={busy || !text.trim()}>{busy ? 'Sending…' : 'Send feedback'}</button>
     </form>
   );
 }

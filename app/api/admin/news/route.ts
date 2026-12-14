@@ -4,6 +4,7 @@ import { requireOwner } from '@/lib/server/owner';
 import { parseBody } from '@/lib/server/schemas';
 import { admin } from '@/lib/server/supabase';
 import { normEmail } from '@/lib/email';
+import { ownImage } from '@/lib/server/news-photos';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,7 @@ const Body = z.object({
   body: z.string().trim().min(1).max(1200),
   to: z.string().trim().max(200).optional(), // empty = everyone; a user id or an email
   ends: z.string().datetime().nullable().optional(),
-  art: z.number().int().min(0).max(19).nullable().optional(), // which of the 20 photos; null = take turns
+  image: z.string().max(500).nullable().optional(), // a built-in or uploaded picture; null = take turns
 });
 
 /** Owner: every message sent, newest first. */
@@ -48,8 +49,9 @@ export async function POST(req: Request) {
     }
   }
   const row = { title: b.title || null, body: b.body, to_user: to, ends_at: b.ends ?? null };
-  let { data, error } = await admin().from('announcements').insert({ ...row, art: b.art ?? null }).select('id').single();
-  if (error && /art/.test(error.message)) ({ data, error } = await admin().from('announcements').insert(row).select('id').single()); // before migration 0015
+  if (b.image && !ownImage(b.image)) return fail(400, 'Pick one of your pictures.');
+  let { data, error } = await admin().from('announcements').insert({ ...row, image: b.image ?? null }).select('id').single();
+  if (error && /image/.test(error.message)) ({ data, error } = await admin().from('announcements').insert(row).select('id').single()); // before migration 0015
   if (!data) return fail(500, `Could not send: ${error?.message}. Did you run the 0014 migration?`);
   return json({ ok: true, id: data.id });
 }
