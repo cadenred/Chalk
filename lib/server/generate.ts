@@ -277,8 +277,17 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
       add([img]);
       img.regions.forEach((r) => (step.refs[r.id] = r.label));
     } else {
-      // keep commands that point at it harmless: a plain caption in its place
-      add([{ type: 'text', id: spec.id, ref: spec.ref, x: num(spec.x, 20) + 10, y: num(spec.y, 40) + 30, text: `(${String(spec.query ?? 'picture')} — image unavailable)`, size: 16, style: 'faint' }]);
+      // Never write failure text on the board. Keep commands that point at this ref harmless:
+      // a clean drawn stand-in for a wind turbine, otherwise an empty (invisible) element.
+      console.warn(`[chalk] image not found for "${String(spec.query ?? '').slice(0, 60)}" (${spec.id}); drawing a stand-in`);
+      const X = num(spec.x, 20), Y = num(spec.y, 40), W = num(spec.w, 320), H = num(spec.h, Math.min(260, BOARD_H - 80));
+      if (/turbine|windmill|wind power|wind farm/i.test(String(spec.query ?? ''))) {
+        // tower, hub and three blades, 120 degrees apart
+        const els = shapeToElements({ type: 'el', shape: 'sketch', id: spec.id, ref: spec.ref ?? spec.id, x: X, y: Y, w: W, h: H, paths: ['M46 98 L48 44 L52 44 L54 98 Z', 'M50 44 L50 6', 'M50 44 L84 64', 'M50 44 L16 64', 'M47 44 A3 3 0 1 0 53 44 A3 3 0 1 0 47 44'] } as unknown as ShapeSpec);
+        if (els) add(els); else add([{ type: 'text', id: spec.id, ref: spec.ref, x: X, y: Y, text: ' ', size: 12 }]);
+      } else {
+        add([{ type: 'text', id: spec.id, ref: spec.ref, x: X, y: Y, text: ' ', size: 12 }]);
+      }
     }
     return out;
   }

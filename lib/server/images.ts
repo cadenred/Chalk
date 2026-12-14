@@ -194,7 +194,25 @@ async function locate(img: FoundImage, parts: PartReq[]): Promise<{ ok: boolean;
 }
 
 /** Resolve an image spec from the model into a board image with tappable regions. */
-export async function resolveImage(spec: { id: string; ref?: string; query: string; x: number; y: number; w: number; h: number; parts: PartReq[] }): Promise<ImageEl | null> {
+type ImgSpec = { id: string; ref?: string; query: string; x: number; y: number; w: number; h: number; parts: PartReq[] };
+
+/** The subject alone: filler words dropped, at most two words ("a photo of a wind turbine on a hill" -> "wind turbine"). */
+function shortQuery(q: string): string {
+  const w = q.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((x) => x && !/^(a|an|the|of|on|in|at|with|and|photo|photograph|picture|image|close|up|closeup|real|large|big|modern|view|showing)$/.test(x));
+  return w.slice(0, 2).join(' ');
+}
+
+/** Resolve an image spec; if nothing usable turns up, try once more with just the subject's first two words. */
+export async function resolveImage(spec: ImgSpec): Promise<ImageEl | null> {
+  const first = await resolveImageOnce(spec);
+  if (first) return first;
+  const short = shortQuery(spec.query);
+  if (!short || short === spec.query.trim().toLowerCase()) return null;
+  console.log(`[chalk] image retry "${spec.query.slice(0, 40)}" -> "${short}"`);
+  return resolveImageOnce({ ...spec, query: short });
+}
+
+async function resolveImageOnce(spec: ImgSpec): Promise<ImageEl | null> {
   const t0 = Date.now();
   const cands = await findImages(spec.query);
   const tFound = Date.now() - t0;

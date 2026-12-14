@@ -14,7 +14,7 @@ import { GoogleG } from '@/components/GoogleG';
 import { AgreeLine } from '@/components/LegalPage';
 import { refillIn } from '@/lib/client/refill';
 import { googleSignIn } from '@/lib/client/signin';
-import { turnstileToken } from '@/lib/client/turnstile';
+import { turnstileCheck, type CheckFail } from '@/lib/client/turnstile';
 import { PassLapseSheet } from '@/components/Feedback';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
@@ -33,6 +33,7 @@ function Home() {
   const [signIn, setSignIn] = useState<string | null>(null); // the question waiting for sign-in
   const [signWhy, setSignWhy] = useState<string | null>(null); // why a guest lesson couldn't start, in plain words
   const [gBusy, setGBusy] = useState(false);
+  const [checkFailed, setCheckFailed] = useState<string | null>(null); // the question, while the safety-check help sheet is open
   const ta = useRef<HTMLTextAreaElement>(null);
   const lis = useRef<Listening | null>(null);
 
@@ -122,23 +123,46 @@ function Home() {
     } catch { return null; }
   }
 
+  // Tell the owner (Admin, Feedback) that a guest start failed the quick safety check. Browser family only, no personal data.
+  function logCheckFail(reason: CheckFail | 'rejected' | 'other', code?: string) {
+    try { fetch('/api/guest/fail', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason, code, retried: true }), keepalive: true }).catch(() => {}); } catch { /* ignore */ }
+  }
+
   // A guest's first lesson: make a private guest login first (silently; an invisible bot check if it's set up).
-  // Returns null when it worked, otherwise the reason in plain words.
+  // The check is tried twice before giving up. Returns null when it worked, CHECK_FAILED when the check
+  // failed (the help sheet opens), otherwise the reason in plain words.
   async function guestLogin(): Promise<string | null> {
     if (me?.guest) return null;
     const sb = supabase();
     if (!sb) return 'Chalk couldn\u2019t start a guest lesson here.';
     if (!navigator.onLine) return 'You\u2019re offline. Connect to start a lesson.';
-    const captchaToken = config?.turnstileKey ? await turnstileToken(config.turnstileKey) : null;
-    if (config?.turnstileKey && !captchaToken) return 'This browser didn\u2019t pass the quick safety check. If you opened Chalk from inside another app, open it in Chrome or Safari instead.';
-    const { error } = await sb.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined);
-    if (!error) return null;
-    console.warn('[chalk] guest', error.status, error.message);
-    const m = error.message || '';
-    if (error.status === 429 || /rate limit|too many/i.test(m)) return 'A lot of people are trying Chalk on your network right now.';
-    if (/captcha/i.test(m)) return 'This browser didn\u2019t pass the quick safety check. If you opened Chalk from inside another app, open it in Chrome or Safari instead.';
-    if (/anonymous.*(disabled|not enabled)/i.test(m)) return 'Trying without signing in is switched off right now.';
-    return `Couldn\u2019t start a guest lesson (${m.slice(0, 80) || 'error ' + error.status}).`;
+    const key = config?.turnstileKey;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let captchaToken: string | null = null;
+      if (key) {
+        const r = await turnstileCheck(key);
+        if (r.token === null) {
+          if (attempt === 0 && r.why !== 'load' && r.why !== 'unsupported') continue; // one automatic retry
+          logCheckFail(r.why, r.code);
+          return CHECK_FAILED;
+        }
+        captchaToken = r.token;
+      }
+      const { error } = await sb.auth.signInAnonymously(captchaToken ? { options: { captchaToken } } : undefined);
+      if (!error) return null;
+      console.warn('[chalk] guest', error.status, error.message);
+      const m = error.message || '';
+      if (/captcha/i.test(m)) {
+        if (attempt === 0) continue;
+        logCheckFail('rejected');
+        return CHECK_FAILED;
+      }
+      if (error.status === 429 || /rate limit|too many/i.test(m)) return 'A lot of people are trying Chalk on your network right now.';
+      if (/anonymous.*(disabled|not enabled)/i.test(m)) return 'Trying without signing in is switched off right now.';
+      logCheckFail('other', String(error.status || '').slice(0, 20));
+      return `Couldn\u2019t start a guest lesson (${m.slice(0, 80) || 'error ' + error.status}).`;
+    }
+    return CHECK_FAILED;
   }
 
   async function start(text: string) {
@@ -148,6 +172,10 @@ function Home() {
     try {
       if (sheet?.guest) {
         const why = await guestLogin();
+        if (why === CHECK_FAILED) {
+          try { sessionStorage.setItem('chalk_pending_q', text); } catch { /* ignore */ }
+          setSheet(null); setCheckFailed(text); return;
+        }
         if (why) { setSheet(null); setSignWhy(why); setSignIn(text); return; }
       }
       const t0 = Date.now();
@@ -251,6 +279,28 @@ function Home() {
         </button>
       </div>
 
+      {checkFailed != null && (
+        <>
+          <div className="scrim" onClick={() => !gBusy && setCheckFailed(null)} />
+          <div className="sheet" role="dialog" aria-label="Open in another browser">
+            <div className="grab" />
+            <h3 className="hand">This browser can&rsquo;t start a free try</h3>
+            <p className="muted">&ldquo;{checkFailed}&rdquo;</p>
+            <p className="muted">
+              Chalk couldn&rsquo;t confirm this is a normal browser. It usually works in {isIOS() ? 'Safari' : 'Chrome'}, especially if you opened Chalk from inside another app. Your question comes with you.
+            </p>
+            <div className="row" style={{ marginTop: 12 }}>
+              {(isIOS() || isAndroid()) && <button className="btn pri" onClick={() => openElsewhere(checkFailed)}>{isIOS() ? 'Open in Safari' : 'Open in Chrome'}</button>}
+              <button className="btn" onClick={async () => toast((await copyLink(checkFailed)) ? 'Link copied. Paste it into your browser.' : 'Couldn\u2019t copy. Long-press the address bar instead.')}>Copy link</button>
+            </div>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn" disabled={busy} onClick={() => { const t = checkFailed; setCheckFailed(null); setSheet({ text: t, guest: true }); }}>Try again</button>
+              <button className="btn gbtn" disabled={gBusy} onClick={() => google(checkFailed)}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
+            </div>
+          </div>
+        </>
+      )}
+
       {signIn && (
         <>
           <div className="scrim" onClick={() => !gBusy && setSignIn(null)} />
@@ -303,6 +353,20 @@ function Home() {
       )}
     </main>
   );
+}
+
+const CHECK_FAILED = '__check_failed__';
+const isIOS = () => typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent);
+const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
+const lessonLink = (q: string) => `${location.origin}/?q=${encodeURIComponent(q)}`;
+/** Hand the page to the phone's real browser, with the question in the address. */
+function openElsewhere(q: string) {
+  const u = new URL(lessonLink(q));
+  if (isAndroid()) location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(u.href)};end`;
+  else if (isIOS()) location.href = `x-safari-https://${u.host}${u.pathname}${u.search}`;
+}
+async function copyLink(q: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(lessonLink(q)); return true; } catch { return false; }
 }
 
 export default function Page() {

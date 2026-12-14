@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
+import { GuestFails } from '@/components/GuestFails';
 import { useApp } from '@/lib/client/app';
 
 interface LessonRow { id: string; title: string; hidden: boolean; steps: number | null; viewers: number; completion: number; dropStep: number | null; dropCount: number; simpler: number; asks: number; replays: number; seeks: number; up: number; down: number; reports: number; fails: number }
@@ -124,6 +125,7 @@ export function FeedbackView() {
           ))}
         </ul>
       )}
+      <GuestFails />
     </div>
   );
 }
