@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 const NETWORK: Record<string, string> = { mtn: 'MTN MoMo', vod: 'Telecel Cash', atl: 'AT Money' };
 
 /**
+ * Owner: every payment and gift, newest first, plus revenue. Gifts are GH₵0 and never count as revenue.
  * Owner: every payment, newest first, plus revenue. Only payments marked paid count, and a payment is
  * only marked paid after the server checked it with Paystack (see settle() in lib/server/paystack.ts).
  */
@@ -39,11 +40,11 @@ export async function GET() {
       reference: p.reference,
       user: u ? (u.name || u.email || 'User') : p.user_id ? 'User' : 'Deleted account',
       email: u?.email ?? null,
-      what: p.pass_days ? (p.pass_name || `${p.pass_days}-day pass`) : `Starter · ${p.credits} lessons`,
+      what: (p.pass_days ? (p.pass_name || `${p.pass_days}-day pass`) : `Starter · ${p.credits} lessons`) + (p.provider === 'gift' ? ` · gift${raw.note ? ` (${String(raw.note).slice(0, 60)})` : ''}` : ''),
       ghs: p.amount_pesewas / 100,
-      method: raw.channel === 'card' ? 'Card' : NETWORK[p.provider as string] || 'MoMo',
+      method: p.provider === 'gift' ? 'Gift' : raw.channel === 'card' ? 'Card' : NETWORK[p.provider as string] || 'MoMo',
       // our status, plus Paystack's word for a failure (e.g. abandoned)
-      status: p.status === 'paid' ? 'success' : p.status === 'failed' ? String(raw.status && raw.status !== 'success' ? raw.status : 'failed') : 'pending',
+      status: p.status === 'gift' || p.status === 'revoked' ? p.status : p.status === 'paid' ? 'success' : p.status === 'failed' ? String(raw.status && raw.status !== 'success' ? raw.status : 'failed') : 'pending',
       at: p.paid_at || p.created_at,
     };
   });

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Avatar as Photo } from '@/components/Avatar';
 import { AdminShell, Loading } from '@/components/admin/AdminShell';
+import { GiftSheet } from '@/components/admin/GiftSheet';
 import { KIND_SHORT, type U, ago, getJson, keepScroll, paidLine, plan, restoreScroll, useKept } from '@/lib/client/admin';
 
 type Who = 'all' | 'paid' | 'free';
@@ -16,6 +17,7 @@ export default function AdminUsers() {
   const [kind, setKind] = useKept<KindF>('users_kind', 'all');
   const [list, setList] = useState<U[] | null>(null);
   const [err, setErr] = useState('');
+  const [gift, setGift] = useState(false);
   useEffect(() => { getJson<{ users: U[] }>('/api/admin/users').then((j) => { setList(j.users); restoreScroll(); }, (e) => setErr(e.message)); }, []);
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -34,6 +36,8 @@ export default function AdminUsers() {
     <AdminShell>
       {err ? <p className="err adm-pad">{err}</p> : !list ? <Loading /> : (
         <>
+          <div className="row adm-pad"><button className="btn" onClick={() => setGift(true)}>Give a pass by email</button></div>
+          {gift && <GiftSheet onClose={() => setGift(false)} />}
           <label className="field adm-search"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name or email" aria-label="Search users" /></label>
           {seg<KindF>('Kind of person', kind, setKind, [['all', 'Everyone'], ['direct', 'Signed in'], ['converted', 'Guest, then signed in'], ['guest', 'Guests']])}
           {seg<Who>('Paid or free', who, setWho, [['all', 'Paid and free'], ['paid', 'Paid'], ['free', 'Free']])}

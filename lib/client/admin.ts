@@ -28,7 +28,7 @@ export interface U {
   paid_pesewas?: number; paid_count?: number; kind?: Kind; converted_at?: string | null;
 }
 export interface L { id: string; title: string | null; query: string; status: string; plays?: number; step_count: number | null; created_at: string; by?: string | null; charge?: string | null; usd?: number; state?: string; written?: number; hidden?: boolean; hidden_reason?: string | null; error?: string | null; ai?: string | null }
-export interface Pay { reference: string; amount_pesewas: number; credits: number; pass_days: number; pass_name: string | null; provider: string; status: string; created_at: string }
+export interface Pay { reference: string; amount_pesewas: number; credits: number; pass_days: number; pass_name: string | null; provider: string; status: string; created_at: string; note?: string | null }
 export interface Act { kind: string; at: string; lesson: string | null }
 export interface Fb { kind: string; lesson_id: string | null; up: boolean | null; reasons: string[]; body: string | null; created_at: string }
 export interface Detail {

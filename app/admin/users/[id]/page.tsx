@@ -4,6 +4,8 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Avatar as Photo } from '@/components/Avatar';
 import { AdminShell, Loading } from '@/components/admin/AdminShell';
+import { GiftSheet } from '@/components/admin/GiftSheet';
+import { useApp } from '@/lib/client/app';
 import { type Detail, ago, day, getJson, keepScroll, money, paidLine, plan, restoreScroll, useKept, when } from '@/lib/client/admin';
 
 type Tab = 'lessons' | 'activity' | 'payments' | 'feedback';
@@ -19,7 +21,17 @@ export default function AdminUser() {
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState('');
   const [tab, setTab] = useKept<Tab>('user_tab', 'lessons');
-  useEffect(() => { getJson<Detail>(`/api/admin/users/${id}`).then((j) => { setD(j); restoreScroll(); }, (e) => setErr(e.message)); }, [id]);
+  const [gift, setGift] = useState(false);
+  const { toast } = useApp();
+  const load = () => getJson<Detail>(`/api/admin/users/${id}`).then((j) => { setD(j); restoreScroll(); }, (e) => setErr(e.message));
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  async function revoke(ref: string) {
+    const r = await fetch('/api/admin/gift?ref=' + encodeURIComponent(ref), { method: 'DELETE' }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : { error: "You're offline." };
+    if (!r?.ok) { toast(j.error || 'Could not take it back.'); return; }
+    toast('Taken back. The days came off their pass.');
+    load();
+  }
   const u = d?.user;
   return (
     <AdminShell title="Person">
@@ -45,7 +57,13 @@ export default function AdminUser() {
             <li><span>Errors hit</span><span>{d.fails ?? '—'}</span></li>
             <li><span>Onboarding</span><span>{d.onboarded ? 'Done' : d.onboarded === false ? 'Not yet' : 'Not recorded'}</span></li>
           </ul>
-          {d.kind !== 'guest' && <div className="row" style={{ marginTop: 12 }}><Link className="btn" href={`/admin/messages?to=${u.id}&name=${encodeURIComponent(u.name || u.email || '')}`}>Send a message</Link></div>}
+          {d.kind !== 'guest' && (
+            <div className="row" style={{ marginTop: 12 }}>
+              <button className="btn" onClick={() => setGift(true)}>Give a pass</button>
+              <Link className="btn" href={`/admin/messages?to=${u.id}&name=${encodeURIComponent(u.name || u.email || '')}`}>Send a message</Link>
+            </div>
+          )}
+          {gift && <GiftSheet to={u.id} name={u.name || u.email || ''} onClose={() => setGift(false)} onDone={load} />}
           <div className="seg adm-seg adm-tabs2" role="tablist">
             {(['lessons', 'activity', 'payments', 'feedback'] as Tab[]).map((k) => (
               <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'sel' : ''} onClick={() => setTab(k)}>
@@ -70,7 +88,18 @@ export default function AdminUser() {
           {tab === 'payments' && (
             <ul className="adm-feed">
               {d.payments.length ? d.payments.map((p) => (
-                <li key={p.reference}><span>{p.pass_days ? p.pass_name || `${p.pass_days}-day pass` : `${p.credits} lessons`} · {p.provider}</span><span>GH₵ {(p.amount_pesewas / 100).toFixed(0)} · {p.status} · {day(p.created_at)}</span></li>
+                p.provider === 'gift' ? (
+                  <li key={p.reference} style={{ display: 'grid', gap: 4 }}>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+                      <span>{p.pass_name || `${p.pass_days}-day pass`} · gift{p.status === 'revoked' ? ' · taken back' : ''}</span>
+                      <span>GH₵ 0 · {day(p.created_at)}</span>
+                    </span>
+                    {p.note && <span className="muted" style={{ whiteSpace: 'normal' }}>{p.note}</span>}
+                    {p.status === 'gift' && <button className="btn" style={{ justifySelf: 'start' }} onClick={() => revoke(p.reference)}>Take it back</button>}
+                  </li>
+                ) : (
+                  <li key={p.reference}><span>{p.pass_days ? p.pass_name || `${p.pass_days}-day pass` : `${p.credits} lessons`} · {p.provider}</span><span>GH₵ {(p.amount_pesewas / 100).toFixed(0)} · {p.status} · {day(p.created_at)}</span></li>
+                )
               )) : <li><span className="muted">No payments</span></li>}
             </ul>
           )}

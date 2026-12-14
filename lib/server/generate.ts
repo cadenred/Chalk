@@ -87,12 +87,29 @@ function validOutline(o: Record<string, unknown>): Outline | null {
 
 const stepMeta = (ol: Outline) => ol.chapters.flatMap((c, ci) => c.steps.map((t) => ({ chapter: ci, title: t })));
 
-/** What the next step needs to know about earlier ones, compactly. */
-function summarise(steps: Step[]) {
-  return steps.map((s) => {
-    const drawn = s.elements.map((e) => `${e.id}${e.ref ? ` [${e.ref}]` : ''}${e.type === 'text' ? ` "${e.text}"` : e.type === 'math' ? ` ${e.tex}` : ` (${e.type})`}`).join('; ');
-    return `Step ${s.index} "${s.title}"${s.clear ? ' (cleared the board)' : ''}\nSaid: ${s.segs.map((g) => g.say).join(' ')}\nDrew: ${drawn}`;
-  }).join('\n\n');
+/** What the next step needs to know about earlier ones, compactly.
+ *  The last 5 steps go in full; older ones as titles only, plus what from them is still on the board
+ *  (since the last clear), so the model can point at it instead of drawing it again. Keeps long lessons cheap. */
+export function summarise(steps: Step[], full = 5) {
+  if (!steps.length) return '';
+  const desc = (e: Step['elements'][number]) => `${e.id}${e.ref ? ` [${e.ref}]` : ''}${e.type === 'text' ? ` "${String(e.text).slice(0, 60)}"` : e.type === 'math' ? ` ${String(e.tex).slice(0, 60)}` : ` (${e.type})`}`;
+  const sorted = [...steps].sort((a, b) => a.index - b.index);
+  const cut = Math.max(0, sorted.length - full);
+  const older = sorted.slice(0, cut);
+  const recent = sorted.slice(cut);
+  const out: string[] = [];
+  if (older.length) {
+    out.push('Earlier steps (titles only): ' + older.map((s) => `${s.index} "${s.title}"${s.clear ? ' (cleared the board)' : ''}`).join('; '));
+    // What from those older steps is still visible: nothing before the latest clear (in any step) survives.
+    let lastClear = -1;
+    sorted.forEach((s, i) => { if (s.clear) lastClear = i; });
+    const still = older.filter((_, i) => i >= lastClear).flatMap((s) => s.elements.map(desc));
+    if (still.length) out.push(`Still on the board from those steps (point at these by id instead of redrawing): ${still.slice(-60).join('; ')}`);
+  }
+  for (const s of recent) {
+    out.push(`Step ${s.index} "${s.title}"${s.clear ? ' (cleared the board)' : ''}\nSaid: ${s.segs.map((g) => g.say).join(' ')}\nDrew: ${s.elements.map(desc).join('; ')}`);
+  }
+  return out.join('\n\n');
 }
 
 class Ordered {

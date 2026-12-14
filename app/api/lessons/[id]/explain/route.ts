@@ -31,7 +31,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   if (!ctx) return fail(404, 'Step not found.');
   // Only things that are really on this lesson's board can be explained (no made-up refs).
   if (!ctx.knows(ref)) return fail(404, 'That part is not on the board.');
-  const label = ctx.refs[ref] || body.label || ref;
+  const label = ctx.allRefs[ref] || body.label || ref;
   const cached = await store.getAside(id, idx, 'explain', ref);
   if (cached?.length) return ndjson(async (emit) => { cached.forEach((s) => emit({ type: 'seg', ...s })); emit({ type: 'end' }); });
   if (!aiOn) return fail(503, 'Explanations aren’t available right now.', 'no_ai');
