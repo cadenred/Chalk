@@ -22,6 +22,7 @@ async function load(): Promise<{ news: News[]; seenAt: string | null } | null> {
   } catch { return null; }
 }
 
+const SAMPLE_REPLY: News = { id: 0, title: 'About your message', quote: 'The lesson was too fast for me', body: 'Thanks for telling us. We have slowed the pace, and you can press Simpler any time to hear a step again in easier words.', created_at: new Date().toISOString(), ends_at: null, personal: true };
 const SAMPLE: News = { photo: { url: '/news/5.webp' }, id: 0, title: 'New: keep going after a lesson', body: 'When a lesson ends, tap Keep going and ask what you want next. Chalk carries on on the same board.', created_at: new Date().toISOString(), ends_at: null };
 
 /**
@@ -34,13 +35,14 @@ export function NewsPopup() {
   const [show, setShow] = useState<{ n: News; preview: boolean } | null>(null);
   useEffect(() => {
     if (!me || config?.mode !== 'full') return;
-    const pv = new URLSearchParams(location.search).get('pv') === 'news' && me.unlimited;
+    const pvq = new URLSearchParams(location.search).get('pv');
+    const pv = (pvq === 'news' || pvq === 'reply') && me.unlimited;
     if (!pv && (path.startsWith('/l/') || path.startsWith('/welcome') || path.startsWith('/auth') || path === '/login' || path.startsWith('/admin'))) return;
     if (!pv && me.welcome != null && !me.unlimited) return; // the welcome sheet goes first
     let off = false;
     load().then((d) => {
       if (off) return;
-      if (pv) { setShow({ n: d?.news[0] || SAMPLE, preview: true }); return; }
+      if (pv) { setShow({ n: pvq === 'reply' ? SAMPLE_REPLY : d?.news[0] || SAMPLE, preview: true }); return; }
       if (!d?.news.length || me.unlimited) return;
       let local = '';
       try { local = localStorage.getItem(SEEN) || ''; } catch { /* ignore */ }
@@ -70,6 +72,20 @@ export function NewsPopup() {
         <div className="row"><button className="btn pri" onClick={close} autoFocus>Got it</button></div>
       </div>
     </>
+  );
+}
+
+/** The popup as it looks to the person, for previews in Admin (nothing is sent). */
+export function PopupPreview({ title, body, quote, photo }: { title: string; body: string; quote?: string | null; photo?: string | null }) {
+  return (
+    <div className="sheet-sim" aria-label="Preview of the popup">
+      <div className="grab" />
+      {photo && <figure className="news-ph"><img src={photo} alt="" /></figure>}
+      <h3 className="hand">{title.trim() || 'From Chalk'}</h3>
+      {quote && <p className="news-q">You wrote: &ldquo;{quote}&rdquo;</p>}
+      <p className="news-body">{body.trim() || 'Your reply shows here.'}</p>
+      <div className="row"><span className="btn pri">Got it</span></div>
+    </div>
   );
 }
 

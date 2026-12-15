@@ -34,6 +34,7 @@ const GROUPS: { title: string; items: [string, string, string][] }[] = [
   ] },
   { title: 'Messages', items: [
     ['/?pv=news', 'Message popup', 'The newest message you sent, or a sample'],
+    ['/?pv=reply', 'Feedback reply', 'The \u201cAbout your message\u201d popup: their words and your reply'],
   ] },
 ];
 

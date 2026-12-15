@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
 import { Loading } from '@/components/admin/AdminShell';
+import { PopupPreview } from '@/components/News';
 import { GuestFails } from '@/components/GuestFails';
 import { useApp } from '@/lib/client/app';
 
@@ -176,6 +177,8 @@ export function FeedbackView() {
               <>
                 <div className="fb-k">{sel.reply ? 'Send another reply' : 'Your reply'} (in the app on their next visit{sel.person?.email ? ', and by email if you tap below' : ''})</div>
                 <label className="field"><textarea className="fb-ta" value={text} onChange={(e) => setText(e.target.value)} maxLength={1200} placeholder="Write to them" aria-label="Reply" /></label>
+                <div className="fb-k">Preview: what they will see</div>
+                <PopupPreview title="About your message" body={text} quote={sel.body ? sel.body.slice(0, 160) : null} />
                 <div className="row">
                   {!sel.done && <button className="btn" onClick={() => { act({ action: 'done', id: sel.id }, 'Marked as read.'); setSel(null); }}>Mark done</button>}
                   <button className="btn pri" disabled={busy || !text.trim()} onClick={sendReply}>{busy ? 'Sending…' : 'Send in app'}</button>
