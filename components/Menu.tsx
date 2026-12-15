@@ -41,7 +41,7 @@ export function Menu() {
         <Link tabIndex={open ? 0 : -1} href="/lessons" className={going === "/lessons" ? "go" : undefined} onClick={() => setGoing("/lessons")}><span className="ic"><Icon name="list" /></span>My lessons</Link>
         <Link tabIndex={open ? 0 : -1} href="/credits" className={going === "/credits" ? "go" : undefined} onClick={() => setGoing("/credits")}><span className="ic"><Icon name="coin" /></span>Plans{me?.pass ? (lastDays ? <em className="hi">{passEnd < 864e5 ? 'Ends today' : 'Ends tomorrow'} · Renew</em> : <em>{me.pass.name} · {passLeft(me.pass.until).replace(' left', '')}</em>) : null}</Link>
         <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); setNews(true); }}>
-          <span className="ic"><Icon name="lesson" /></span>What&rsquo;s new{unseen > 0 ? <em>{unseen} new</em> : null}
+          <span className="ic"><Icon name="lesson" /></span>What&rsquo;s new{unseen > 0 ? <i className="newdot" aria-label="New" /> : null}
         </button>
         <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => setGoing("/account")}><span className="ic"><Icon name="user" /></span>Account</Link>
         {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Chalk</button> : null}
@@ -59,6 +59,7 @@ export function Menu() {
       )}
       <button className="round silver fab" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={open ? 'close' : 'plus'} />
+        {unseen > 0 && !open && <i className="newdot" aria-hidden="true" />}
       </button>
     </div>
   );

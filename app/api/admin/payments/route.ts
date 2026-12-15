@@ -1,6 +1,7 @@
 import { json } from '@/lib/server/http';
 import { requireOwner } from '@/lib/server/owner';
 import { admin } from '@/lib/server/supabase';
+import { friendlyPass } from '@/lib/passnames';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,7 @@ export async function GET() {
       reference: p.reference,
       user: u ? (u.name || u.email || 'User') : p.user_id ? 'User' : 'Deleted account',
       email: u?.email ?? null,
-      what: (p.pass_days ? (p.pass_name || `${p.pass_days}-day pass`) : `Starter · ${p.credits} lessons`) + (p.provider === 'gift' ? ` · gift${raw.note ? ` (${String(raw.note).slice(0, 60)})` : ''}` : ''),
+      what: (p.pass_days ? friendlyPass(p.pass_name || `${p.pass_days}-day pass`) : `Starter · ${p.credits} lessons`) + (p.provider === 'gift' ? ` · gift${raw.note ? ` (${String(raw.note).slice(0, 60)})` : ''}` : ''),
       ghs: p.amount_pesewas / 100,
       method: p.provider === 'gift' ? 'Gift' : raw.channel === 'card' ? 'Card' : NETWORK[p.provider as string] || 'MoMo',
       // our status, plus Paystack's word for a failure (e.g. abandoned)

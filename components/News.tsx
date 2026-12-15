@@ -8,6 +8,13 @@ import { Icon } from './Icon';
 export interface News { id: number; title: string | null; body: string; created_at: string; ends_at: string | null; personal?: boolean; quote?: string | null; photo?: { url: string } | null }
 
 const SEEN = 'chalk_news_seen';
+const SEEN_EVT = 'chalk-news-seen';
+/** Everything up to this message has been read: remember it here and on the account, and tell the + menu to drop its dot. */
+function markSeen(createdAt: string) {
+  try { localStorage.setItem(SEEN, createdAt); } catch { /* ignore */ }
+  fetch('/api/news', { method: 'POST' }).catch(() => {});
+  window.dispatchEvent(new Event(SEEN_EVT));
+}
 let cache: { at: number; news: News[]; seenAt: string | null } | null = null;
 
 async function load(): Promise<{ news: News[]; seenAt: string | null } | null> {
@@ -54,10 +61,7 @@ export function NewsPopup() {
   }, [me, config, path]);
   if (!show) return null;
   const close = () => {
-    if (!show.preview) {
-      try { localStorage.setItem(SEEN, show.n.created_at); } catch { /* ignore */ }
-      fetch('/api/news', { method: 'POST' }).catch(() => {});
-    }
+    if (!show.preview) markSeen(show.n.created_at);
     setShow(null);
   };
   return (
@@ -102,7 +106,12 @@ export function NewsPhoto({ p }: { p: { url: string } }) {
 export function WhatsNew({ empty }: { empty?: string }) {
   const [list, setList] = useState<News[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
-  useEffect(() => { load().then((d) => setList(d?.news || [])); }, []);
+  useEffect(() => {
+    load().then((d) => {
+      setList(d?.news || []);
+      if (d?.news.length) markSeen(d.news[0].created_at); // opened, so it's read
+    });
+  }, []);
   if (!list) return null;
   if (!list.length) return <p className="muted">{empty || 'Nothing new right now.'}</p>;
   const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -149,6 +158,9 @@ export function useUnseenNews(): number {
       const seen = [local, d.seenAt || ''].sort().pop() || '';
       setN(d.news.filter((x) => x.created_at > seen).length);
     });
+    const clear = () => setN(0);
+    window.addEventListener(SEEN_EVT, clear);
+    return () => window.removeEventListener(SEEN_EVT, clear);
   }, [me, config]);
   return n;
 }

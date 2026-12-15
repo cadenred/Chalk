@@ -6,6 +6,7 @@ import { Avatar as Photo } from '@/components/Avatar';
 import { AdminShell, Loading } from '@/components/admin/AdminShell';
 import { GiftSheet } from '@/components/admin/GiftSheet';
 import { useApp } from '@/lib/client/app';
+import { friendlyPass } from '@/lib/passnames';
 import { type Detail, ago, day, getJson, keepScroll, money, paidLine, plan, restoreScroll, useKept, when } from '@/lib/client/admin';
 
 type Tab = 'lessons' | 'activity' | 'payments' | 'feedback';
@@ -91,14 +92,14 @@ export default function AdminUser() {
                 p.provider === 'gift' ? (
                   <li key={p.reference} style={{ display: 'grid', gap: 4 }}>
                     <span style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-                      <span>{p.pass_name || `${p.pass_days}-day pass`} · gift{p.status === 'revoked' ? ' · taken back' : ''}</span>
+                      <span>{friendlyPass(p.pass_name || `${p.pass_days}-day pass`)} · gift{p.status === 'revoked' ? ' · taken back' : ''}</span>
                       <span>GH₵ 0 · {day(p.created_at)}</span>
                     </span>
                     {p.note && <span className="muted" style={{ whiteSpace: 'normal' }}>{p.note}</span>}
                     {p.status === 'gift' && <button className="btn" style={{ justifySelf: 'start' }} onClick={() => revoke(p.reference)}>Take it back</button>}
                   </li>
                 ) : (
-                  <li key={p.reference}><span>{p.pass_days ? p.pass_name || `${p.pass_days}-day pass` : `${p.credits} lessons`} · {p.provider}</span><span>GH₵ {(p.amount_pesewas / 100).toFixed(0)} · {p.status} · {day(p.created_at)}</span></li>
+                  <li key={p.reference}><span>{p.pass_days ? friendlyPass(p.pass_name || `${p.pass_days}-day pass`) : `${p.credits} lessons`} · {p.provider}</span><span>GH₵ {(p.amount_pesewas / 100).toFixed(0)} · {p.status} · {day(p.created_at)}</span></li>
                 )
               )) : <li><span className="muted">No payments</span></li>}
             </ul>

@@ -14,6 +14,7 @@ import { Hand } from './hand';
 const BOARD_CSS = `
 svg.chalkb .ch{stroke-width:calc(2.3px*var(--zs,1))}
 svg.chalkb .ch.y{stroke-width:calc(1.7px*var(--zs,1))}
+svg.chalkb .ch.ring{stroke:var(--accent,#C99A2E);stroke-width:calc(2.2px*var(--zs,1))}
 svg.chalkb .ch.thin{stroke-width:calc(1.3px*var(--zs,1))}
 svg.chalkb .ch.dash{stroke-width:calc(1.6px*var(--zs,1));stroke-dasharray:calc(5px*var(--zs,1)) calc(6px*var(--zs,1))}
 svg.chalkb .ch.fill{stroke-width:calc(1px*var(--zs,1))}
@@ -499,7 +500,7 @@ export class BoardEngine {
     if (b.width * b.height > this.home.w * this.home.h * 0.3) { this.pointAt(ref); return; }
     // wide enough to clear the corners of the box, so it encloses the whole thing and nothing else
     const cx = b.x + b.width / 2, cy = b.y + b.height / 2, rx = (b.width / 2) * 1.2 + 10 * zs, ry = (b.height / 2) * 1.2 + 8 * zs;
-    const p = el('path', { d: `M${cx - rx} ${cy} a${rx} ${ry} 0 1 0 ${2 * rx} 0 a${rx} ${ry} 0 1 0 ${-2 * rx} 0`, class: 'ch y', pathLength: 1 }, this.aside);
+    const p = el('path', { d: `M${cx - rx} ${cy} a${rx} ${ry} 0 1 0 ${2 * rx} 0 a${rx} ${ry} 0 1 0 ${-2 * rx} 0`, class: 'ch ring', pathLength: 1 }, this.aside);
     this.animStroke(p, 0.7);
   }
 

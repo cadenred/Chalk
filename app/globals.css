@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
-/* Chalk: monochrome charcoal and silver. No accent hues. */
+/* Chalk: monochrome charcoal and silver. One accent, ochre gold (--accent), used only for the "new" dot and the board's highlight ring. */
 :root {
+  --accent: #C99A2E; /* ochre gold: the one colour. Only the "new" dot and the board's highlight ring use it */
   color-scheme: dark;
   --bg: #0c0d0e; --panel: #17181a; --panel2: #212225; --line: var(--soft);
   --ink: #f1f1f1; --dim: #9b9ca0; --faint: #5f6165; --chalk: #efefef;
@@ -14,6 +15,7 @@
 }
 /* Light: dark marker on an off-white board. Still monochrome. */
 html[data-theme="light"] {
+  --accent: #A97F1C;
   color-scheme: light;
   --bg: #f1f1ee; --panel: #e7e7e3; --panel2: #e0e0dc; --line: rgba(0,0,0,.08);
   --ink: #161617; --dim: #5d5e62; --faint: #95969a; --chalk: #1c1c1e; --sub: #505155;
@@ -737,3 +739,8 @@ html[data-theme="light"] .btn:active:not(:disabled), html[data-theme="light"] .r
 .sheet .say { font-size: 18px; line-height: 1.4; margin: 6px 4px 4px; }
 .asidebar.only { background: none; padding: 0; justify-content: flex-end; }
 .asidebar.only button { background: var(--soft); }
+
+.ch.ring { stroke: var(--accent); stroke-width: 2.2; }
+/* "new" dot: the + button and the What's new row, until it's opened */
+.newdot { position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--bg); pointer-events: none; }
+.menu .newdot { position: static; margin-left: auto; width: 10px; height: 10px; box-shadow: none; flex: none; }

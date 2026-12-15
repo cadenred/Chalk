@@ -4,7 +4,8 @@
 -- How it works
 --   * Every account gets a free_key when it first signs in: its phone (device cookie, hashed).
 --     A second account on the same phone gets the SAME key, so they share one daily allowance.
---     If one network signs up too many new devices in a day, those share a key per network instead.
+--     Networks (IP addresses) never reduce anyone's allowance: campus Wi-Fi and mobile carriers put many
+--     students behind one IP. Sign-ups still log the (hashed) IP so Admin can show busy networks.
 --   * free_daily counts free lessons used per key per day (UTC = Ghana time). Nothing stacks or carries over:
 --     each day starts at 0 used, so everyone tops back up to the daily number at midnight.
 --   * use_lesson spends free first, then a pass, then Starter lessons.
@@ -22,31 +23,27 @@ create table if not exists public.free_daily (
 alter table public.free_daily enable row level security;
 
 -- 3. Existing accounts: draw from the device (or network) they first signed in on.
-update public.profiles p set free_key = coalesce('d:' || s.device, 'n:' || s.ip, 'u:' || p.id::text)
+update public.profiles p set free_key = coalesce('d:' || s.device, 'u:' || p.id::text)
 from (select distinct on (user_id) user_id, device, ip from public.signup_claims where user_id is not null order by user_id, created_at) s
 where s.user_id = p.id and p.free_key is null;
 update public.profiles set free_key = 'u:' || id::text where free_key is null and free_claimed;
+-- If an earlier copy of this file linked anyone to a network allowance, give them their own.
+update public.profiles set free_key = 'u:' || id::text where free_key like 'n:%';
 
 -- 4. First sign-in: link the account to its allowance. Returns free lessons left today (or -1 if already linked).
+--    p_ip is only logged (Admin shows busy networks); p_ip_limit is no longer used and kept so the call stays the same.
 create or replace function public.claim_free_lessons(p_user uuid, p_device text, p_ip text, p_free integer, p_ip_limit integer)
 returns integer language plpgsql security definer set search_path = public as $$
-declare ok integer; k text; seen boolean := false; g boolean := true; u integer;
+declare ok integer; k text; seen boolean := false; u integer;
 begin
   update profiles set free_claimed = true where id = p_user and not free_claimed returning 1 into ok;
   if ok is null then return -1; end if;
   if coalesce(p_device, '') <> '' then
     seen := exists (select 1 from signup_claims where device = p_device);
   end if;
-  if seen then
-    k := 'd:' || p_device; g := false;                         -- same phone: share its allowance
-  elsif coalesce(p_ip, '') <> '' and (select count(*) from signup_claims where ip = p_ip and granted and created_at > now() - interval '1 day') >= p_ip_limit then
-    k := 'n:' || p_ip; g := false;                             -- too many new devices on one network today: share per network
-  elsif coalesce(p_device, '') <> '' then
-    k := 'd:' || p_device;
-  else
-    k := 'u:' || p_user::text;
-  end if;
-  insert into signup_claims (user_id, device, ip, granted) values (p_user, nullif(p_device, ''), nullif(p_ip, ''), g);
+  -- same phone as an earlier account: share its allowance (granted = false marks the repeat)
+  k := case when coalesce(p_device, '') <> '' then 'd:' || p_device else 'u:' || p_user::text end;
+  insert into signup_claims (user_id, device, ip, granted) values (p_user, nullif(p_device, ''), nullif(p_ip, ''), not seen);
   update profiles set free_key = k, free_lessons = 0 where id = p_user;
   select used into u from free_daily where key = k and day = (now() at time zone 'utc')::date;
   return greatest(p_free - coalesce(u, 0), 0);

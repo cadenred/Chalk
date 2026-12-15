@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useState } from 'react';
+import { friendlyPass } from '@/lib/passnames';
 
 /** State that survives leaving Admin (e.g. to watch a lesson) and coming back with Back. */
 export function useKept<T>(key: string, init: T): [T, (v: T) => void] {
@@ -52,7 +53,7 @@ export function plan(u: U) {
   if (u.kind === 'guest') return 'Guest · never signed in';
   if (u.pass_until && new Date(u.pass_until).getTime() > Date.now()) {
     const d = Math.ceil((new Date(u.pass_until).getTime() - Date.now()) / 864e5);
-    return `${u.pass_name || 'Pass'} · ${d} day${d > 1 ? 's' : ''}`;
+    return `${friendlyPass(u.pass_name)} · ${d} day${d > 1 ? 's' : ''}`;
   }
   // free_lessons = free new lessons left today (daily allowance, shared by accounts on one phone)
   if (u.credits) return `Starter · ${u.credits} left` + (u.free_lessons ? ` · ${u.free_lessons} free today` : '');
