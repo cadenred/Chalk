@@ -1,11 +1,11 @@
 import { mode } from '@/lib/server/env';
 import { json } from '@/lib/server/http';
 import { admin, currentUser } from '@/lib/server/supabase';
-import { ABOUT, DEMO } from '@/lib/demo';
+import { DEMO } from '@/lib/demo';
 
 export const dynamic = 'force-dynamic';
 
-const STATIC_T: Record<string, { title: string; steps: number }> = { demo: { title: DEMO.outline.title, steps: DEMO.steps.length }, about: { title: ABOUT.outline.title, steps: ABOUT.steps.length } };
+const STATIC_T: Record<string, { title: string; steps: number }> = { demo: { title: DEMO.outline.title, steps: DEMO.steps.length } };
 
 /** My lessons: everything I started or watched, newest first. In progress = I stopped part way. */
 export async function GET() {

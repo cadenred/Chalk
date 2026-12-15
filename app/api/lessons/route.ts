@@ -8,11 +8,10 @@ import { REFUSED_MSG, moderate } from '@/lib/server/moderation';
 import { store } from '@/lib/server/store';
 import { currentUser } from '@/lib/server/supabase';
 import { isFirstEver, refundOne, today, useOne } from '@/lib/server/charge';
-import { ABOUT, ABOUT_ID, DEMO, DEMO_ID, isAboutApp } from '@/lib/demo';
+import { DEMO, DEMO_ID } from '@/lib/demo';
 
 export const dynamic = 'force-dynamic';
 
-const aboutItem = { id: ABOUT_ID, slug: ABOUT_ID, title: ABOUT.outline.title, subject: ABOUT.outline.subject, query: ABOUT.query, step_count: ABOUT.steps.length, duration_s: 120, plays: 0 };
 const demoItem = { id: DEMO_ID, slug: DEMO_ID, title: DEMO.outline.title, subject: DEMO.outline.subject, query: "Teach me Thevenin's theorem", step_count: DEMO.steps.length, duration_s: 300, plays: 0 };
 
 /** Library list, or search with ?q= */
@@ -22,7 +21,7 @@ export async function GET(req: Request) {
     if (!q) {
       const items = await store.library(60);
       after(() => backfillTags(3).catch(() => 0)); // older lessons get their card photo and search words a few at a time
-      return json({ items: [demoItem, aboutItem, ...items] });
+      return json({ items: [demoItem, ...items] });
     }
     const limited = await rateLimit(req, 'search', LIMITS.search);
     if (limited) return limited;
@@ -30,7 +29,7 @@ export async function GET(req: Request) {
     const terms = tsTerms([q, ...(await expandQuery(q))]);
     const items = await store.search(q, null, 20, terms);
     after(() => backfillTags(3).catch(() => 0)); // older lessons get their search words a few at a time
-    const demoHit = /th[eé]venin/i.test(q) ? [{ ...demoItem, score: 2 }] : isAboutApp(q) ? [{ ...aboutItem, score: 2 }] : [];
+    const demoHit = /th[eé]venin/i.test(q) ? [{ ...demoItem, score: 2 }] : [];
     return json({ items: [...demoHit, ...items] });
   } catch (e) {
     console.error('[chalk] library', e);

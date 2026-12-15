@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { DEMO, ABOUT } from '@/lib/demo';
+import { DEMO } from '@/lib/demo';
 import { env, mode } from '@/lib/server/env';
 import { fail, json } from '@/lib/server/http';
 import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 // Sentences of the built-in lessons: anyone may have these voiced (they're cached after the first time).
 const BUILT_IN = new Set<string>();
-for (const l of [DEMO, ABOUT]) {
+for (const l of [DEMO]) {
   for (const s of l.steps) [...s.segs, ...(s.simpler || [])].forEach((g) => BUILT_IN.add(g.say.trim()));
   Object.values(l.explain || {}).forEach((x) => BUILT_IN.add(x.say.trim()));
 }

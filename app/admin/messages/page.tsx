@@ -93,10 +93,13 @@ function Messages() {
   const [uploading, setUploading] = useState(false);
   const [editId, setEditId] = useState<number | null>(null); // editing a message already sent
   const [again, setAgain] = useState(false);
+  const [picker, setPicker] = useState(false); // the window with all pictures
+  const [sel, setSel] = useState<string | null>(null);
   useEffect(() => { getJson<{ images: Img[] }>('/api/admin/news/photos').then((j) => setImgs(j.images), (e) => setImgErr(e.message)); }, []);
   function choose(f: File | undefined) {
     if (!f) return;
     if (f.size > 5 * 1024 * 1024) { toast('That picture is over 5 MB. Try a smaller one.'); return; }
+    setPicker(false);
     setCrop({ src: URL.createObjectURL(f), file: f });
   }
   async function upload(f: File | undefined) {
@@ -131,7 +134,7 @@ function Messages() {
     if (editId != null) {
       const r = await fetch('/api/admin/news', {
         method: 'PATCH', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ id: editId, title: title.trim(), body: body.trim(), ends: ends ? new Date(ends + 'T23:59:59').toISOString() : null, image: pick, again }),
+        body: JSON.stringify({ id: editId, title: title.trim(), body: body.trim(), ends: ends ? new Date(ends + 'T23:59:59').toISOString() : null, image: pick ?? '', again }),
       });
       const j = await r.json().catch(() => ({}));
       setBusy(false);
@@ -143,7 +146,7 @@ function Messages() {
     }
     const r = await fetch('/api/admin/news', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ title: title.trim() || undefined, body: body.trim(), to: one ? to.trim() : undefined, ends: ends ? new Date(ends + 'T23:59:59').toISOString() : null, image: pick }),
+      body: JSON.stringify({ title: title.trim() || undefined, body: body.trim(), to: one ? to.trim() : undefined, ends: ends ? new Date(ends + 'T23:59:59').toISOString() : null, image: pick ?? '' }),
     });
     const j = await r.json().catch(() => ({}));
     setBusy(false);
@@ -153,7 +156,7 @@ function Messages() {
     load();
   }
   function startEdit(m: Msg) {
-    setEditId(m.id); setTitle(m.title || ''); setBody(m.body); setPick(m.image || null); setAgain(false); setCrop(null);
+    setEditId(m.id); setTitle(m.title || ''); setBody(m.body); setPick(m.image === '' ? null : m.image || `/news/${(m.id % 17) + 1}.webp`); setAgain(false); setCrop(null);
     setEnds(m.ends_at ? m.ends_at.slice(0, 10) : '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -179,7 +182,14 @@ function Messages() {
         <label className="field"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" aria-label="Title" maxLength={80} /></label>
         <label className="field"><textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="What's new, or what you want to say" aria-label="Message" maxLength={1200} /></label>
         <label className="field"><span className="muted" style={{ fontSize: 13 }}>Stop showing after (optional)</span><input type="date" value={ends} onChange={(e) => setEnds(e.target.value)} aria-label="End date" /></label>
-        <p className="muted adm-pad" style={{ margin: '4px 6px 0', fontSize: 13 }}>Picture: {pick ? 'the one you picked below' : 'none'}{pick && <><button type="button" className="btn" style={{ height: 30, marginLeft: 8 }} onClick={() => setCrop({ src: pick })}>Crop to fit</button><button type="button" className="btn" style={{ height: 30, marginLeft: 8 }} onClick={() => setPick(null)}>No picture</button></>}</p>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {pick ? <>
+            <span className="muted" style={{ fontSize: 13 }}>Picture chosen</span>
+            <button type="button" className="btn" style={{ height: 34 }} onClick={() => { setSel(pick); setPicker(true); }}>Change</button>
+            <button type="button" className="btn" style={{ height: 34 }} onClick={() => setCrop({ src: pick })}>Crop to fit</button>
+            <button type="button" className="btn" style={{ height: 34 }} onClick={() => setPick(null)}>Remove</button>
+          </> : <button type="button" className="btn" style={{ height: 34 }} onClick={() => { setSel(null); setPicker(true); }}>Add picture</button>}
+        </div>
         {crop && <Cropper src={crop.src} busy={uploading}
           onCancel={() => setCrop(null)}
           onDone={(b) => upload(new File([b], 'crop.jpg', { type: 'image/jpeg' }))} />}
@@ -188,25 +198,39 @@ function Messages() {
         {editId != null && <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} style={{ width: 'auto' }} /><span className="muted" style={{ fontSize: 13 }}>Show again to everyone who already saw it</span></label>}
         <div className="row"><button className="btn pri" disabled={busy || !body.trim()}>{busy ? (editId != null ? 'Saving…' : 'Sending…') : editId != null ? 'Save changes' : 'Send'}</button></div>
       </form>
-      <h2 className="adm-h">Pictures</h2>
-      <p className="muted adm-pad" style={{ marginTop: 0, fontSize: 13 }}>Tap one to use it for this message, then crop it to fit if you like. Uploads are cropped to the popup's frame and kept here for later. JPEG, PNG or WebP, up to 5 MB.</p>
-      <label className="btn" style={{ margin: '0 0 10px', cursor: 'pointer' }}>
-        {uploading ? 'Uploading…' : 'Upload a picture'}
-        <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ''; }} />
-      </label>
-      {imgErr ? <p className="err adm-pad">{imgErr}</p> : !imgs ? <Loading /> : (
-        <ul className="np-grid">
-          {imgs.map((im) => (
-            <li key={im.url} className={pick === im.url ? 'sel' : ''}>
-              <button type="button" className="pick" onClick={() => setPick(pick === im.url ? null : im.url)} aria-pressed={pick === im.url} aria-label="Use this picture">
-                <div className="ph"><img src={im.url} alt="" loading="lazy" /></div>
-              </button>
-              {!im.builtin && <div className="cap"><button type="button" className="btn adm-del" style={{ height: 30 }} onClick={() => removeImg(im)}>Delete</button></div>}
-            </li>
-          ))}
-        </ul>
-      )}
       <p className="muted adm-pad" style={{ fontSize: 13 }}>It pops up once, the next time they open Chalk, never during a lesson. If several are waiting, only the newest pops up; the rest are in Help under What&rsquo;s new. <Link href="/?pv=news" style={{ color: 'var(--ink)' }}>Preview the newest</Link></p>
+      {picker && (
+        <>
+          <div className="scrim" onClick={() => setPicker(false)} />
+          <div className="sheet adm-sheet" role="dialog" aria-label="Choose a picture" style={{ display: 'flex', flexDirection: 'column', maxHeight: '86dvh' }}>
+            <div className="grab" />
+            <h3 className="hand">Choose a picture</h3>
+            <p className="muted" style={{ margin: '0 0 8px', fontSize: 13 }}>Tap one, then Confirm. Uploads are kept here for later. JPEG, PNG or WebP, up to 5 MB.</p>
+            <label className="btn" style={{ margin: '0 0 10px', cursor: 'pointer', alignSelf: 'flex-start' }}>
+              {uploading ? 'Uploading…' : 'Upload a picture'}
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            <div style={{ overflow: 'auto', flex: 1, minHeight: 0 }}>
+              {imgErr ? <p className="err">{imgErr}</p> : !imgs ? <Loading /> : (
+                <ul className="np-grid">
+                  {imgs.map((im) => (
+                    <li key={im.url} className={sel === im.url ? 'sel' : ''}>
+                      <button type="button" className="pick" onClick={() => setSel(sel === im.url ? null : im.url)} aria-pressed={sel === im.url} aria-label="Select this picture">
+                        <div className="ph"><img src={im.url} alt="" loading="lazy" /></div>
+                      </button>
+                      {!im.builtin && <div className="cap"><button type="button" className="btn adm-del" style={{ height: 30 }} onClick={() => { removeImg(im); if (sel === im.url) setSel(null); }}>Delete</button></div>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button type="button" className="btn pri" disabled={!sel} onClick={() => { setPick(sel); setPicker(false); if (sel) setCrop({ src: sel }); }}>Confirm</button>
+              <button type="button" className="btn" onClick={() => setPicker(false)}>Cancel</button>
+            </div>
+          </div>
+        </>
+      )}
       <h2 className="adm-h">Sent</h2>
       {err ? <p className="err adm-pad">{err}</p> : !list ? <Loading /> : (
         <ul className="adm-list">

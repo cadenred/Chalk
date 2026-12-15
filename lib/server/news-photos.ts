@@ -14,8 +14,8 @@ export async function newsImages(): Promise<NewsImage[]> {
   return [...BUILTIN.map((url) => ({ id: null, url, builtin: true })), ...((data || []) as { id: number; url: string }[]).map((r) => ({ id: r.id, url: r.url, builtin: false }))];
 }
 
-/** The picture a message shows: the one picked for it, or none. */
-export const imageFor = (image: string | null | undefined) => image || null;
+/** The picture a message shows. A picked one; '' means "no picture" was chosen; older messages with nothing saved keep the built-in picture they always had. */
+export const imageFor = (id: number, image: string | null | undefined) => (image === '' ? null : image || BUILTIN[id % BUILTIN.length]);
 
 /** Only our own pictures: the built-in set or this project's storage folder. */
 export function ownImage(url: string) {

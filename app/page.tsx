@@ -9,7 +9,6 @@ import { Landing } from '@/components/Landing';
 import { useApp } from '@/lib/client/app';
 import { startListening, type Listening } from '@/lib/client/mic';
 import { unlockAudio } from '@/lib/player/voice';
-import { isAboutApp } from '@/lib/about';
 import { GoogleG } from '@/components/GoogleG';
 import { AgreeLine } from '@/components/LegalPage';
 import { refillIn } from '@/lib/client/refill';
@@ -66,7 +65,6 @@ function Home() {
   async function ask(text: string) {
     text = text.trim();
     if (!text) { ta.current?.focus(); return; }
-    if (isAboutApp(text)) { router.push('/l/about'); return; }
     if (config && !config.ai) { toast('New lessons aren’t available right now. The library still works.'); return; }
     if (config?.mode === 'full') {
       const m = me ?? (await refreshMe());
@@ -120,7 +118,6 @@ function Home() {
     try {
       const r = await fetchT('/api/intent', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: text }) });
       const j = await r.json();
-      if (j.about) { router.push('/l/about'); return null; }
       return j.clarify ?? null;
     } catch { return null; }
   }

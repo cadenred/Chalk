@@ -1,4 +1,3 @@
-import { isAboutApp } from '@/lib/demo';
 import { fail, json } from '@/lib/server/http';
 import { mode } from '@/lib/server/env';
 import { LIMITS, rateLimit } from '@/lib/server/ratelimit';
@@ -14,7 +13,6 @@ export async function POST(req: Request) {
   if (b instanceof Response) return b;
   const q = b.query;
   if (q.length < 2) return fail(400, 'Ask a question first.');
-  if (isAboutApp(q)) return json({ about: true });
   // The check costs an AI call: only for signed-in people (in full mode), and rate limited.
   const user = mode === 'full' ? await currentUser({ guests: true }) : null;
   if (mode === 'full' && !user) return json({ clear: true });
