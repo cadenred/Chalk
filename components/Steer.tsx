@@ -10,6 +10,9 @@ export const DIRECTION_RE = /\b(different(ly)?( way| method| approach)?|another 
 /** "No, I mean...", "that's not what I asked": the learner is correcting the lesson, so it should change course rather than answer on the side. */
 export const CORRECTION_RE = /^\s*(no+\b|nope\b|nah\b|wrong\b|not (that|what|really)\b|that'?s not (what|it|right)\b|i (actually )?(mean|meant)\b|what i (mean|meant|want|wanted|asked)\b|(but )?(i|we) (was|were) (asking|talking) (about|of)\b|actually[, ]|you (misunderstood|got it wrong|didn'?t (get|answer))\b|i (didn'?t|did not) (ask|mean) )|\b(i (actually |really )?(mean|meant)|not what i (asked|meant|wanted)|what i (actually|really) (mean|meant|want|wanted|asked)|you('re| are) (not|off|missing))\b/i;
 
+/** A plain question about the lesson ("why does that happen?", "what is a ventricle?"). It must start like a question and not push for a different lesson. */
+export const PLAIN_Q_RE = /^(?!.*\b(i (don'?t |do not )?(want|need|said|asked|meant)|teach me|show me how|instead|rather|actually|can'?t you|why can'?t you|could you (teach|show)|stop|no[, ]))\s*(why|what|what'?s|whats|how come|who|whom|when|where|which|how (does|do|is|are|did|can|come|many|much|long|far|big)|is|are|does|do|did|was|were|explain)\b/i;
+
 /** "Teach it differently": quick chips, or say it your way. */
 export function DirectionSheet({ onPick, onClose, busy }: { onPick: (text: string) => void; onClose: () => void; busy: boolean }) {
   const [text, setText] = useState('');

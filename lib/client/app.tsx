@@ -271,7 +271,7 @@ function Welcome({ me, hold, skip }: { me: Me | null; hold: boolean; skip: boole
         ) : (
           <>
             <h3 className="hand">Welcome to Chalk</h3>
-            <p className="muted">{daily > 0 ? `This phone's free lessons for today were already used. You get ${perDay(daily)}, and they refill ${refillIn()}. ` : ''}Library lessons are always free to watch, and a pass gives you up to {cap} new lessons a day, made just for you.</p>
+            <p className="muted">{daily > 0 ? `This phone's free lessons for today were already used. You get ${perDay(daily)}, and they refill ${refillIn()}. ` : ''}Library lessons are always free to watch, and a pass gives you up to {cap} lessons a day, made just for you.</p>
           </>
         )}
         <div className="row"><button className="btn pri" onClick={close}>Got it</button></div>

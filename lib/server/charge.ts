@@ -20,8 +20,8 @@ export async function useOne(user: SessionUser, req: Request): Promise<string | 
   }
   const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay, p_free: env.freePerDay });
   if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }
-  if (charge === 'cap') return fail(429, `You've made ${fairUseDay} new lessons today. More tomorrow, and the library is always free.`, 'daily');
-  if (!charge) return fail(402, `You've used today's free lessons. They refill at midnight, or a pass gives you up to ${fairUseDay} new lessons a day.`);
+  if (charge === 'cap') return fail(429, `You've made ${fairUseDay} lessons today. More tomorrow, and the library is always free.`, 'daily');
+  if (!charge) return fail(402, `You've used today's free lessons. They refill at midnight, or a pass gives you up to ${fairUseDay} lessons a day.`);
   return charge as string;
 }
 

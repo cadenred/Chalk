@@ -8,13 +8,13 @@ export function cedis(x: number) {
   return Number.isInteger(r) ? String(r) : r.toFixed(2);
 }
 
-/** "Up to 10 new lessons a day": what every pass gives (CHALK_FAIR_USE_DAY). */
-export const perDayCap = (cap = 10) => `up to ${cap} new lesson${cap === 1 ? '' : 's'} a day`;
+/** "Up to 12 lessons a day": what every pass gives (CHALK_FAIR_USE_DAY). */
+export const perDayCap = (cap = 10) => `up to ${cap} lesson${cap === 1 ? '' : 's'} a day`;
 
 export function planLength(p: PlanT, cap = 10) {
   if (p.kind === 'pack') return `${p.lessons} new lesson${p.lessons === 1 ? '' : 's'}`;
   const d = p.days ?? 0;
-  if (d === 1) return `24 hours · up to ${cap} new lesson${cap === 1 ? '' : 's'}`;
+  if (d === 1) return `24 hours · up to ${cap} lesson${cap === 1 ? '' : 's'} a day`;
   if (d >= 60 && d % 30 === 0) return `${d / 30} months · ${perDayCap(cap)}`;
   return `${d} days · ${perDayCap(cap)}`;
 }

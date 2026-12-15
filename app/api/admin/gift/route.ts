@@ -6,6 +6,7 @@ import { fail, json } from '@/lib/server/http';
 import { requireOwner } from '@/lib/server/owner';
 import { parseBody } from '@/lib/server/schemas';
 import { admin } from '@/lib/server/supabase';
+import { friendlyPass } from '@/lib/passnames';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +51,7 @@ export async function POST(req: Request) {
   } else {
     if (!b.days) return fail(400, 'Say how many days.');
     days = b.days;
-    name = days === 1 ? 'Day Pass' : days === 7 ? 'Week Pass' : `${days}-Day Pass`;
+    name = friendlyPass(days === 1 ? 'Day Pass' : days === 7 ? 'Week Pass' : `${days}-Day Pass`);
   }
 
   const ref = `gift_${randomUUID()}`;
@@ -61,7 +62,7 @@ export async function POST(req: Request) {
   const endAt = new Date(end as string);
   const { data: news } = await db.from('announcements').insert({
     title: `You've got a free ${name}`,
-    body: `It's on Chalk. Learn up to ${fairUseDay} new lessons a day until ${until(endAt, days)}. Enjoy it.`,
+    body: `It's on Chalk. Learn up to ${fairUseDay} lessons a day until ${until(endAt, days)}. Enjoy it.`,
     to_user: to,
     ends_at: endAt.toISOString(),
   }).select('id').single();

@@ -15,6 +15,7 @@ You get the lesson's outline, where the learner is, what they said, and the mode
 Decide what they want:
 - "redirect": they want the rest taught differently (another method, an example, more visual, slower, step-by-step maths, a different angle, skip ahead, focus on one part).
 - "continue": the lesson is over (or nearly) and they want to go further on the SAME topic (a deeper point, a related follow-on, practice).
+- "I don't want X, teach me Y", "I said teach me...", "can't you teach...", or any wish to learn something different from what the lesson is doing now is ALWAYS a redirect (when Y is related to the lesson's topic or goal, even loosely, as with a lesson titled "how to become a billionaire" that drifted into arithmetic) or "unrelated" (a wholly different subject). Never "question" for these, and never "unclear" when the wish is stated.
 - A correction is a "redirect": if they push back on what the lesson has been teaching ("no, I mean...", "that's not what I asked", "I actually want to know how to really do it"), the lesson went the wrong way. Replan the rest around what they actually meant, even when it sounds like a question. Read their words against the lesson's title and the last steps.
 - "question": a normal question about what's on screen that a short answer covers (only in mode "auto"; never when they are correcting or complaining about the lesson).
 - "unrelated": a different topic that deserves its own new lesson.

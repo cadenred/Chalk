@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
 import { useApp } from '@/lib/client/app';
-import { Plans } from '@/components/Plans';
+import { Plans, lengthText } from '@/components/Plans';
+import { Icon } from '@/components/Icon';
 import { passLeft, perDayCap } from '@/lib/plans';
 import { perDay, refillIn } from '@/lib/client/refill';
 
@@ -18,6 +19,7 @@ function Credits() {
   const [net, setNet] = useState(NETS[0]);
   const [phone, setPhone] = useState('');
   const [status, setStatus] = useState<{ text: string; dots?: boolean } | null>(null);
+  const [paying, setPaying] = useState(false); // the separate Pay screen
   const [busy, setBusy] = useState(false);
   const [otpRef, setOtpRef] = useState<string | null>(null);
   const [otp, setOtp] = useState('');
@@ -30,7 +32,6 @@ function Credits() {
   const free = me?.freeLessons ?? 0, credits = me?.credits ?? 0;
   const lessons = (free ? `${free} free lesson${free > 1 ? 's' : ''} left today` : '') + (free && credits ? ' · ' : '') + (credits ? `${credits} lesson${credits > 1 ? 's' : ''}` : '');
   const nFree = config?.signupFree ?? 2;
-  const note = `${nFree > 0 ? `Everyone gets ${perDay(nFree)}, refilled at midnight. ` : ''}Every pass gives you ${perDayCap(config?.fairUseDay)}. Library lessons are always free to watch. You pay once. Nothing renews by itself.`;
   const bal = me?.local ? 'Unlimited (local mode)' : me?.unlimited ? 'Unlimited'
     : me?.pass ? `${me.pass.name}${me.pass.label ? ` (${me.pass.label})` : ''} · ${passLeft(me.pass.until)}`
     : lessons || (nFree > 0 ? `No free lessons left today · more ${refillIn()}` : 'No lessons left');
@@ -92,41 +93,66 @@ function Credits() {
     watch(otpRef);
   }
 
+  const cap = config?.fairUseDay;
+  const upgrade = (id: string) => {
+    if (!me?.signedIn) { router.push('/login?next=/credits'); return; }
+    setPlanId(id); setStatus(null); setOtpRef(null); setOtp(''); setPaying(true);
+    window.scrollTo(0, 0);
+  };
+  const closePay = () => { setBusy(false); setPaying(false); setOtpRef(null); setStatus(null); };
+
+  if (paying && p && !me?.unlimited && !me?.local) {
+    const len = p.kind === 'pack' ? `${p.lessons} lesson${p.lessons === 1 ? '' : 's'}` : lengthText(p);
+    const paid = !!status && !busy && !otpRef && /^Paid\./.test(status.text);
+    return (
+      <main className="screen page" aria-label="Pay">
+        <button className="round fab" aria-label="Back" onClick={closePay}><Icon name="back" /></button>
+        <div className="bar"><b>Pay</b></div>
+        <div className="paysum">
+          <div className="nm">{p.name}</div>
+          <div className="kind">{p.label || len}</div>
+          <dl>
+            <div><dt>Lasts</dt><dd>{len}</dd></div>
+            {p.kind === 'pass' && <div><dt>Lessons</dt><dd>{perDayCap(cap).replace(/^up to/, 'Up to')}</dd></div>}
+            <div><dt>Renews</dt><dd>Never</dd></div>
+          </dl>
+          <div className="tot"><span>You pay</span>GH₵ {p.ghs}</div>
+        </div>
+        <div className="payform">
+          {!paid && <>
+            <div className="seg" role="radiogroup" aria-label="Network">
+              {NETS.map((n) => <button key={n.id} role="radio" aria-checked={n.id === net.id} className={n.id === net.id ? 'sel' : ''} onClick={() => setNet(n)}>{n.label}</button>)}
+            </div>
+            <label className="field"><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="MoMo number" aria-label="MoMo number" /></label>
+            {otpRef ? (
+              <>
+                <label className="field"><input value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="Code from SMS" aria-label="Code from SMS" /></label>
+                <button className="btn blk paybtn" onClick={sendOtp} disabled={otp.length < 4}>Confirm</button>
+              </>
+            ) : (
+              <button className="btn blk paybtn" onClick={pay} disabled={busy}>{`Pay GH₵ ${p.ghs}`}</button>
+            )}
+          </>}
+          <div className="payst" aria-live="polite">{status?.text}{status?.dots && <> <span className="dots"><i /><i /><i /></span></>}</div>
+          {paid && <button className="btn blk paybtn" onClick={closePay}>Done</button>}
+        </div>
+        <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 12 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>
+      </main>
+    );
+  }
+
   return (
     <main className="screen page" aria-label="Plans">
       <Menu />
       <div className="bar"><b>Plans</b></div>
-      {wall && <p className="wall">{nFree > 0 ? `You've used today's free lessons. They refill ${refillIn()}. Want more now? A pass gives you ${perDayCap(config?.fairUseDay)}.` : `You’ve used your free lessons. A pass gives you ${perDayCap(config?.fairUseDay)}.`} Library lessons stay free to watch.</p>}
+      {wall && <p className="wall">{nFree > 0 ? `You've used today's free lessons. They refill ${refillIn()}. Want more now? A pass gives you ${perDayCap(cap)}.` : `You’ve used your free lessons. A pass gives you ${perDayCap(cap)}.`} Library lessons stay free to watch.</p>}
       <div className="sp">
         <h4>{me?.pass ? 'Your pass' : 'Your balance'}</h4>
         <div className="bal">{me ? bal : '…'}</div>
       </div>
-      {(me?.unlimited || me?.local) && <>
-      <h2 className="sec">Plans</h2>
-      <Plans plans={plans} />
-      <p className="plannote">{note}</p>
-      </>}
-      {!me?.unlimited && !me?.local && <>
-      <h2 className="sec">{me?.pass ? 'Add more time' : 'Pick a plan'}</h2>
-      <Plans plans={plans} selected={planId ?? undefined} onSelect={setPlanId} />
-      <p className="plannote">{note}</p>
-      <div className="sp paysp">
-        <div className="seg" role="radiogroup" aria-label="Network">
-          {NETS.map((n) => <button key={n.id} role="radio" aria-checked={n.id === net.id} className={n.id === net.id ? 'sel' : ''} onClick={() => setNet(n)}>{n.label}</button>)}
-        </div>
-        <label className="field"><input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" autoComplete="tel" placeholder="MoMo number" aria-label="MoMo number" /></label>
-        {otpRef ? (
-          <>
-            <label className="field"><input value={otp} onChange={(e) => setOtp(e.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="Code from SMS" aria-label="Code from SMS" /></label>
-            <button className="btn blk paybtn" onClick={sendOtp} disabled={otp.length < 4}>Confirm</button>
-          </>
-        ) : (
-          <button className="btn blk paybtn" onClick={pay} disabled={busy || !p}>{p ? `Pay GH₵ ${p.ghs}` : 'Pay'}</button>
-        )}
-        <div className="payst" aria-live="polite">{status?.text}{status?.dots && <> <span className="dots"><i /><i /><i /></span></>}</div>
-      </div>
-      <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 12 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>
-      </>}
+      <h2 className="sec">{me?.unlimited || me?.local ? 'Plans' : me?.pass ? 'Add more time' : 'Pick a plan'}</h2>
+      <Plans plans={plans} cap={cap} onUpgrade={me?.unlimited || me?.local ? undefined : upgrade} />
+      {!me?.unlimited && !me?.local && <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 16 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>}
     </main>
   );
 }

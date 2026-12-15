@@ -21,7 +21,7 @@ export default function Terms() {
         { h: 'The library', p: ['Lessons you create may be added to the public library for others to watch, without your name. Private topics stay out of it. You give Chalk permission to keep, show and share lessons you create inside Chalk. Chalk may remove any lesson.'] },
         { h: 'Free lessons', p: ['Free lessons, guest lessons and question limits are offered as they are and can change at any time. Library lessons are free to watch.'] },
         { h: 'Passes', p: [[
-          'Day, Week, Month and 3-Month passes give you up to a fair-use number of new lessons a day, shown on the Plans screen.',
+          'Day, Week, Month and 3-Month passes give you up to a fair-use number of lessons a day, shown on the Plans screen.',
           'A pass starts when payment succeeds and runs for its full length. It does not renew by itself; you pay again only if you choose to.',
           'Prices are in Ghana cedis and shown before you pay.',
           'Refunds follow the Chalk Refund Policy.',

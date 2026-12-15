@@ -20,7 +20,8 @@ import { googleSignIn } from '@/lib/client/signin';
 import { GoogleG } from './GoogleG';
 import { AgreeLine } from './LegalPage';
 import { FailAsk, RatePanel, ReportSheet } from './Feedback';
-import { ChooseSheet, ConfirmCostSheet, ContinueSheet, CORRECTION_RE, DIRECTION_RE, DirectionSheet, NewTopicSheet } from './Steer';
+import { PLAIN_Q_RE, ChooseSheet, ConfirmCostSheet, ContinueSheet, CORRECTION_RE, DIRECTION_RE, DirectionSheet, NewTopicSheet } from './Steer';
+import { MicBar } from './MicBar';
 import { Tracker, type TrackKind } from '@/lib/client/track';
 
 const sub = (s: string) => s.split(/_(\w+)/).map((p, i) => (i % 2 ? <sub key={i}>{p}</sub> : p));
@@ -172,7 +173,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
     if (!meta || !p) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) { toast('You\u2019re offline. Connect to change the lesson.'); if (mode === 'auto') p.ask(text); return; }
     setSteering(true);
-    if (mode !== 'continue') { p.pause(); setSteerUi((u) => (u && typeof u === 'object' && ('confirm' in u || 'choose' in u) ? null : u)); toast('Got it. Changing the lesson…'); }
+    if (mode !== 'continue') { p.pause(); setSteerUi((u) => (u && typeof u === 'object' && ('confirm' in u || 'choose' in u) ? null : u)); if (mode !== 'auto') toast('Got it. Changing the lesson…'); }
     try {
       const r = await fetchT(`/api/lessons/${encodeURIComponent(meta.id)}/steer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, text, step: Math.max(0, stepRef.current), ...(confirm ? { confirm: true } : {}) }) });
       const j = await r.json().catch(() => ({}));
@@ -191,6 +192,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       if (j.kind === 'unrelated') { setSteerUi({ newTopic: text }); return; }
       setSteerUi(null);
       T(mode === 'continue' ? 'step' : 'seek');
+      if (mode === 'auto') toast('Got it. Changing the lesson…');
       if (j.copy) toast('This is your own copy. The library lesson stays as it is.');
       router.replace(`/l/${encodeURIComponent(j.id)}?live=1&step=${j.step}&r=${Date.now()}`);
     } catch {
@@ -198,9 +200,9 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       toast('Couldn\u2019t reach Chalk. Try again.');
     } finally { setSteering(false); }
   };
-  /** A question, unless it sounds like "teach it another way". */
+  /** A plain question goes straight to the side answer. Anything else could be a change of plan, so the direction check decides first. */
   const askOrSteer = (text: string) => {
-    if (config?.mode === 'full' && (DIRECTION_RE.test(text) || CORRECTION_RE.test(text))) { steer(text, 'auto'); return; }
+    if (config?.mode === 'full' && (DIRECTION_RE.test(text) || CORRECTION_RE.test(text) || !PLAIN_Q_RE.test(text))) { steer(text, 'auto'); return; }
     T('ask');
     P()?.ask(text);
   };
@@ -291,6 +293,18 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
     e?.preventDefault();
     if (holding.current) pttUp(); else pttDown();
   }, [pttDown, pttUp]);
+
+  /** The X on the listening bar: throw the recording away and carry on with the lesson. */
+  const pttCancel = useCallback(() => {
+    if (!holding.current) return;
+    holding.current = false;
+    if (autoStop.current) { clearTimeout(autoStop.current); autoStop.current = null; }
+    lis.current?.cancel();
+    lis.current = null;
+    setListen(null);
+    P()?.releaseHold(true);
+  }, []);
+  const recording = !!listen && !listen.typed && listen.label.startsWith('Listening');
 
   /** Keyboard button: pause and type a question instead of speaking it. */
   const typeQ = useCallback(() => {
@@ -451,7 +465,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
         {skipFx && <div key={skipFx.key} className={'skipfx ' + (skipFx.side < 0 ? 'l' : 'r')}>{skipFx.side < 0 ? '−10s' : '+10s'}</div>}
         {listen && (
           <div className={'listen' + (listen.typed ? ' typed' : '')}>
-            {!listen.typed && <div className="lh">{!listen.typed && <div className="bars"><i /><i /><i /><i /></div>}<span>{listen.label}</span></div>}
+            {!listen.typed && <div className="lh"><span>{listen.label}</span></div>}
             {listen.typed ? (
               <form onSubmit={(e) => { e.preventDefault(); const t = listen.text.trim(); setListen(null); if (t) askOrSteer(t); else P()?.releaseHold(true); }}>
                 <textarea autoFocus rows={1} value={listen.text} ref={(t) => { if (t) { t.style.height = 'auto'; t.style.height = Math.min(168, Math.max(24, t.scrollHeight)) + 'px'; } }} onChange={(e) => setListen({ ...listen, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') cancelTyped(); else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder="Ask about this step" aria-label="Your question" enterKeyHint="send" />
@@ -586,7 +600,8 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
         <button className="sk" aria-label="Next step" disabled={!v || v.step < 0 || v.step + 1 >= v.stepCount}
           onClick={() => { if (P()?.nextStep() === false) toast('Not ready yet'); else T('seek'); }}><Icon name="next" /></button>
       </div>
-      <div className="ctrl">
+      <div className={'ctrl' + (recording ? ' rec' : '')}>
+        <div className="ctrl-main" aria-hidden={recording}>
         <button className="round" aria-label={v?.paused ? 'Play' : 'Pause'} onClick={() => P()?.togglePlay()}><Icon name={v?.paused ? 'play' : 'pause'} /></button>
         <button className="tb" onClick={() => { T('simpler'); P()?.simpler(); }} disabled={!v || v.step < 0}>Simpler</button>
         <button
@@ -595,6 +610,8 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
         ><Icon name="mic" /></button>
         <button className="tb" onClick={() => setOutlineOpen(true)}>Outline</button>
         <button className="round" aria-label="Type a question" onClick={typeQ} disabled={!v || v.step < 0}><Icon name="keyboard" /></button>
+        </div>
+        {recording && <MicBar level={() => lis.current?.level() ?? 0} onStop={pttTap} onCancel={pttCancel} />}
       </div>
       {srcSheet && (
         <>

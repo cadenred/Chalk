@@ -50,9 +50,17 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
     if (limited) return limited;
     await applyPriority({}).catch(() => {});
   }
+  let earlier: string[] = [];
+  if (mode === 'full') {
+    const u = await currentUser({ guests: true });
+    if (u) {
+      const { data: qs } = await admin().from('questions').select('question').eq('user_id', u.id).eq('lesson_id', id).order('created_at', { ascending: false }).limit(4);
+      earlier = (qs ?? []).map((r) => String(r.question).slice(0, 200)).slice(1).reverse(); // newest is this one
+    }
+  }
   const said = body.said;
   return ndjson(async (emit, signal) => {
-    await generateAside({ kind: 'ask', emit, signal, prompt: askPrompt(ctx.title, ctx.step.title, question, said, body.board, ctx.refs) });
+    await generateAside({ kind: 'ask', emit, signal, prompt: askPrompt(ctx.title, ctx.step.title, question, said, body.board, ctx.refs, earlier) });
     emit({ type: 'end' });
   }, req);
 }

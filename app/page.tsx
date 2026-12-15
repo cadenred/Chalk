@@ -8,6 +8,7 @@ import { Menu } from '@/components/Menu';
 import { Landing } from '@/components/Landing';
 import { useApp } from '@/lib/client/app';
 import { startListening, type Listening } from '@/lib/client/mic';
+import { MicBar } from '@/components/MicBar';
 import { unlockAudio } from '@/lib/player/voice';
 import { GoogleG } from '@/components/GoogleG';
 import { AgreeLine } from '@/components/LegalPage';
@@ -197,7 +198,7 @@ function Home() {
   }
 
   async function mic() {
-    if (q.trim()) { ask(q); return; }
+    if (!listening && q.trim()) { ask(q); return; }
     if (listening) {
       const l = lis.current;
       lis.current = null;
@@ -223,7 +224,7 @@ function Home() {
     if (!me?.unlimited) return;
     const pv = sp.get('pv');
     if (pv === 'signin' || pv === 'guestfail') { setSignWhy(pv === 'guestfail' ? 'This phone has already had its free lesson today.' : null); setSignIn('How does a transistor work?'); }
-    if (pv === 'cap') toast(`You've made ${config?.fairUseDay ?? 10} new lessons today. More tomorrow, and the library is always free.`);
+    if (pv === 'cap') toast(`You've made ${config?.fairUseDay ?? 10} lessons today. More tomorrow, and the library is always free.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.unlimited]);
   // The search bar stays put when the keyboard opens: Home keeps the height it had before the keyboard,
@@ -263,15 +264,21 @@ function Home() {
       )}
       <div className="center">
         <div className="mark">chalk</div>
-        <form className="ask" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-          <textarea
-            id="q" ref={ta} rows={1} value={q} placeholder={listening ? 'Listening…' : 'Ask anything'} aria-label="Your question"
-            onChange={(e) => { setQ(e.target.value); grow(); }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q); } }}
-          />
-          <button type="button" className={'round silver' + (listening ? ' live' : '')} aria-label={has ? 'Ask' : listening ? 'Stop listening' : 'Speak your question'} onClick={mic} disabled={busy}>
-            <Icon name={has ? 'send' : 'mic'} />
-          </button>
+        <form className={'ask' + (listening ? ' mic' : '')} onSubmit={(e) => { e.preventDefault(); ask(q); }}>
+          {listening ? (
+            <MicBar level={() => lis.current?.level() ?? 0} onStop={mic} onCancel={() => { lis.current?.cancel(); lis.current = null; setListening(false); setQ(''); }} />
+          ) : (
+            <>
+              <textarea
+                id="q" ref={ta} rows={1} value={q} placeholder="Ask anything" aria-label="Your question"
+                onChange={(e) => { setQ(e.target.value); grow(); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q); } }}
+              />
+              <button type="button" className="round silver" aria-label={has ? 'Ask' : 'Speak your question'} onClick={mic} disabled={busy}>
+                <Icon name={has ? 'send' : 'mic'} />
+              </button>
+            </>
+          )}
         </form>
         <button className={'libhit' + (hit ? ' on' : '')} onClick={() => hit && router.push(`/l/${hit.id}`)} tabIndex={hit ? 0 : -1}>
           Already in the library. Watch it now
