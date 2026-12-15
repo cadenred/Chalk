@@ -4,6 +4,7 @@ import type { Seg, SegAudio } from '../types';
 import { speakable } from '../player/voice';
 import { env } from './env';
 import { logUsage } from './usage';
+import { als } from './usage-scope';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -40,6 +41,7 @@ export async function synthesize(text: string, marks: number[]): Promise<{ audio
 
 /** Voice a segment. `save` stores the MP3 and returns a URL; without it the audio is inlined as a data URI. */
 export async function voiceSeg(seg: Seg, save?: (bytes: Buffer) => Promise<string>): Promise<SegAudio | undefined> {
+  if (als.getStore()?.skipVoice) return undefined;
   const marks = [...new Set(seg.do.map((c) => c.at))];
   try {
     const r = await synthesize(seg.say, marks);

@@ -7,7 +7,7 @@ import { useApp } from '@/lib/client/app';
 
 const NAV: [string, string][] = [
   ['/admin', 'Overview'], ['/admin/users', 'Users'], ['/admin/library', 'Library'], ['/admin/feedback', 'Feedback'],
-  ['/admin/costs', 'Money'], ['/admin/messages', 'Messages'], ['/admin/previews', 'Previews'],
+  ['/admin/costs', 'Money'], ['/admin/messages', 'Messages'], ['/admin/previews', 'Previews'], ['/admin/sweep', 'Sweep'],
 ];
 
 /** Every Admin page: the + menu, the section links, and an owners-only gate. The APIs check the owner too. */

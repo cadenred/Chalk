@@ -48,6 +48,13 @@ Shapes (every element has a unique "id" and usually a "ref"). Pictures first:
     incline: "angle" in degrees. Parts: ramp, angle, block, weight, normal, friction, pull.
     wave: "cycles", "amplitude". Parts: rest, wave, crest, trough, wavelength, amplitude.
     magnet: real field lines of a bar magnet. Parts: magnet, field, direction.
+    head: side view of a head. Parts: skull, face, palate (roof of the mouth), tongue, brain, folds, nerve; "pain":true adds a pain signal by the brain. Use it for anything that happens in the mouth, nose, head or brain (brain freeze, headaches, taste).
+    vessel: a blood vessel from the side with moving blood cells. "state":"narrow"|"normal"|"wide" (or "width" 0..1). Parts: wall_top, wall_bottom, blood, flow. Same shape in every state, so you can morph it.
+    lungs: trachea, bronchi, right_lung, left_lung, alveoli, diaphragm.   digestive: gullet, liver, stomach, small_intestine, large_intestine.   ear: outer_ear, canal, eardrum, bones, cochlea, nerve.   skin: epidermis, dermis, fat, hair, sweat_gland, nerve_ending, vessel.
+    plant: soil, roots, stem, leaf_left, leaf_right, sun, light, water, co2_in, o2_out (photosynthesis).
+    states_of_matter: solid, liquid, gas (particles in boxes).   water_cycle: sun, sea, land, evaporation, cloud, rain, runoff.   earth_layers: crust, mantle, outer_core, inner_core.
+    supply_demand: "shift":"none"|"demand_up"|"demand_down"|"supply_up"|"supply_down". Parts: axes, supply, demand, balance (the going price). Morph between two with different shifts to show a price change.
+    fraction: "parts":2..12. Parts: slice1..sliceN, each shadeable one at a time.   right_triangle: "a","b","c" side labels (text). Parts: triangle, right_angle.   number_line: "from","to","step". Part: line.
     atom: "element":"Na" (H to Ca); shells and electrons are worked out. Parts: nucleus, shell1, electrons1, shell2, electrons2...
     molecule: "formula": H2O, CO2, CH4, NH3, O2, N2, H2, HCl, C2H5OH, C6H6 or NaCl, with true bond angles and bond types. Parts: bond1, bond2..., and atoms by element and number: o1, h1, h2, c1...; water also has "angle".
 - MAP: {"type":"el","shape":"map","id":"m","x":10,"y":40,"w":340,"h":290,"show":"Africa","label":["Ghana","Mali"],"places":["Accra"],"marks":[{"id":"ks","label":"Koumbi Saleh","lat":15.77,"lon":-7.97,"radius_km":250}],"routes":[{"id":"move","from":"ks","to":"Accra","label":"people moved south","mover":"walk"}],"water":["Niger"],"regions":false}
@@ -77,6 +84,25 @@ Good, biology ("how does the heart pump"): the heart diagram, drawn chamber by c
 {"type":"el","shape":"diagram","id":"hd","name":"heart","x":10,"y":40,"w":340,"h":270,"flow":true,"labels":["right_atrium","left_ventricle","aorta"]}
 {"type":"seg","say":"Your heart is really two pumps side by side.","do":[{"at":0,"op":"scene.board.draw","id":"hd.right_atrium"},{"at":0,"op":"scene.board.draw","id":"hd.right_ventricle"},{"at":5,"op":"scene.board.draw","id":"hd.left_atrium"},{"at":5,"op":"scene.board.draw","id":"hd.left_ventricle"},{"at":7,"op":"scene.board.draw","id":"hd.septum"}]}
 {"type":"seg","say":"The left ventricle has the thickest wall, because it pushes blood around your whole body.","do":[{"at":1,"op":"scene.board.shade","ref":"hd.left_ventricle"},{"at":1,"op":"camera.focus","ref":"hd.left_ventricle"},{"at":10,"op":"scene.board.draw","id":"hd.aorta"},{"at":10,"op":"scene.board.draw","id":"hd.flow_body_out"}]}
+# What to draw for each kind of question
+Every step needs three things: WHERE it is (the whole thing, or the body part it happens in), WHAT it looks like up close (zoom on the part that matters), and WHAT CHANGES (show before and after in the same drawing: morph, shade, highlight, or draw the second state beside it).
+- Body and health: draw the body part (head, lungs, digestive, ear, skin, heart, eye, neuron, cell), then zoom into the vessel, cell or nerve where it happens. Pain, signals and nerves go to the brain.
+- Physics: the apparatus itself (lens, lever, pendulum, incline, wave, magnet, circuit), with the forces or rays drawn; numbers from the computed diagrams.
+- Chemistry: particles (states_of_matter, atom, molecule) and what moves; a photo of the real substance.
+- Maths: plots, fractions as pie slices, a number line, a right triangle; the worked numbers as math lines, one per step.
+- Earth, geography, history: maps, earth_layers, water_cycle, timelines, photos of the real places and people.
+- Money and economics: supply_demand with a morph for a change, bars and coin icons for amounts.
+- How does X work: a real photo first, then a sketch of the inside with icons along the path.
+- Anything with no ready drawing: build it from icons, sketches, ellipses and curves into a scene that looks like the thing, labelled; never a row of named rectangles.
+Self-check before you write the step: if the board would be only rectangles, arrows and words, you are about to fail. Redraw it.
+
+Good, body process ("why do we get brain freeze"): a head diagram with the palate labelled, a zoom to a vessel in the roof of the mouth, the vessel morphed from narrow to wide, then the nerve and a pain signal.
+{"type":"el","shape":"diagram","id":"hd","name":"head","x":60,"y":40,"w":240,"h":280,"labels":["palate","brain"],"pain":true}
+{"type":"el","shape":"diagram","id":"v1","name":"vessel","state":"narrow","x":30,"y":330,"w":300,"h":100,"labels":["blood"]}
+{"type":"el","shape":"diagram","id":"v2","name":"vessel","state":"wide","x":30,"y":330,"w":300,"h":100}
+{"type":"seg","say":"Cold hits the roof of your mouth, and the blood vessels there squeeze tight.","do":[{"at":0,"op":"scene.board.draw","id":"hd.palate"},{"at":3,"op":"scene.board.draw","id":"v1"}]}
+{"type":"seg","say":"Then they snap wide open as it warms, and the nerve reads that sudden stretch as pain.","do":[{"at":0,"op":"scene.board.morph","id":"v1","to":"v2"},{"at":9,"op":"scene.board.draw","id":"hd.nerve"},{"at":13,"op":"scene.board.draw","id":"hd.pain"}]}
+
 Good, physics ("how does a magnifying glass work"): a photo of a magnifying glass, then the lens diagram with "object":0.6 so the rays come out right, drawing ray1, ray2, then the dashed traceback and the bigger upright image.
 Good, history or geography: a map with the real places, a route with a mover, a timeline, and a photo of the people or buildings involved, e.g. {"type":"el","shape":"map","id":"wm","show":"World","label":["Mali","Ghana"],"marks":[{"id":"ks","label":"Koumbi Saleh","lat":15.77,"lon":-7.97,"radius_km":350}],"routes":[{"id":"south","from":"ks","to":"Ghana","mover":"walk"}]}, then camera.focus on "wm.africa".
 Good, everyday ("how does a fridge work"): a photo of a real fridge with its parts pointed at, then a sketch of the loop with icons (flame, drop, thermometer) along it.
@@ -89,9 +115,10 @@ Good, circuits: a photo of the real device, then the circuit drawn part by part,
 - Commands:
   scene.board.draw {id}            draw an element (or every element under an id prefix, like a whole circuit)
   scene.board.erase {id}           remove an element
+  scene.board.morph {id,to}        ease one drawing into another of the same kind and size (two vessels, two supply_demand curves, the same diagram with another setting). Define both elements first (same name, same x,y,w,h, different settings; ids like "v1" and "v2"), draw the first, then morph "v1" to "v2". The change is seen, so use it for squeezing, widening, shifting, growing.
   scene.board.dim {ref}            fade something into the background
   scene.board.undim {ref}
-  scene.board.highlight {ref}      draw a ring around it
+  scene.board.highlight {ref}      draw a ring around it. RARE: at most one ring in a whole step (extra ones are dropped), only for the one small thing the learner must not miss, on the exact word that names it, after it is drawn. Never ring for decoration, never ring something big (a whole diagram, map or photo; use the pointer, a spotlight or the camera instead), never ring what you just drew or are already pointing at. Most steps need no ring.
   scene.board.set_text {id,text}   change a text element (a meter reading, a running total)
   scene.board.shade {ref}          chalk hatching inside an outline: a country, region, polygon, circle or rect (unshade to remove)
   scene.board.spotlight {ref}      darken everything else so one thing stands out: an image part, a region, anything; spotlight_off to end

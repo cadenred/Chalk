@@ -99,6 +99,7 @@ export type BoardEl = PathEl | TextEl | MathEl | DotEl | ImageEl;
 export type Op =
   | 'scene.board.draw' // {id}  draws an element (or every element whose id starts with `${id}.`)
   | 'scene.board.erase' // {id}
+  | 'scene.board.morph' // {id, to}  ease one drawing into a same-shaped one (a vessel squeezed, then wide)
   | 'scene.board.clear'
   | 'scene.board.dim' // {ref}
   | 'scene.board.undim' // {ref}
@@ -123,6 +124,7 @@ export interface Cmd {
   at: number;
   op: Op | string;
   id?: string;
+  to?: string;
   ref?: string;
   text?: string;
   tex?: string;

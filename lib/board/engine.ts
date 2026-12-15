@@ -104,6 +104,9 @@ export class BoardEngine {
       case 'scene.board.erase':
         if (c.id) this.erase(c.id, instant);
         break;
+      case 'scene.board.morph':
+        if (c.id && c.to) this.morph(c.id, c.to, instant);
+        break;
       case 'scene.board.clear':
         this.clear(instant);
         break;
@@ -325,6 +328,36 @@ export class BoardEngine {
     });
   }
 
+  /** Ease drawing `from` into the same-shaped drawing `to` (same parts, different numbers), then leave `to` on the board. */
+  morph(from: string, to: string, instant = false) {
+    const nums = (d: string) => (d.match(/-?\d*\.?\d+/g) || []).map(Number);
+    const skel = (d: string) => d.replace(/-?\d*\.?\d+/g, '#');
+    const jobs: { g: SVGGElement; a: string; b: string }[] = [];
+    if (!instant && !this.reduceMotion) {
+      for (const key of this.drawn) {
+        if (key !== from && !key.startsWith(from + '.')) continue;
+        const a = this.defs.get(key), b = this.defs.get(to + key.slice(from.length));
+        if (a?.type !== 'path' || b?.type !== 'path' || skel(a.d) !== skel(b.d)) continue;
+        const g = this.main.querySelector<SVGGElement>(`[data-id="${CSS.escape(key)}"]`);
+        if (g) jobs.push({ g, a: a.d, b: b.d });
+      }
+    }
+    const finish = () => { this.erase(from, true); this.drawTree(to, true); };
+    if (!jobs.length) { finish(); return; }
+    const t0 = performance.now(), dur = 900;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      for (const j of jobs) {
+        const na = nums(j.a), nb = nums(j.b);
+        let i = 0;
+        const d = skel(j.a).replace(/#/g, () => String(Math.round((na[i] + (nb[i] - na[i]) * e) * 10) / 10) + (i++, ''));
+        j.g.querySelectorAll('path').forEach((p) => p.setAttribute('d', d));
+      }
+      if (k < 1) requestAnimationFrame(step); else finish();
+    };
+    requestAnimationFrame(step);
+  }
+
   clear(instant = false) {
     this.hidePtr();
     this.spotlightOff(true);
@@ -462,7 +495,10 @@ export class BoardEngine {
     const b = this.refBox(ref);
     if (!b) return;
     const zs = this.view.w / this.home.w;
-    const cx = b.x + b.width / 2, cy = b.y + b.height / 2, rx = b.width / 2 + 12 * zs, ry = b.height / 2 + 10 * zs;
+    // a ring only makes sense around something small and exact; around a big area it just scribbles over the drawing
+    if (b.width * b.height > this.home.w * this.home.h * 0.3) { this.pointAt(ref); return; }
+    // wide enough to clear the corners of the box, so it encloses the whole thing and nothing else
+    const cx = b.x + b.width / 2, cy = b.y + b.height / 2, rx = (b.width / 2) * 1.2 + 10 * zs, ry = (b.height / 2) * 1.2 + 8 * zs;
     const p = el('path', { d: `M${cx - rx} ${cy} a${rx} ${ry} 0 1 0 ${2 * rx} 0 a${rx} ${ry} 0 1 0 ${-2 * rx} 0`, class: 'ch y', pathLength: 1 }, this.aside);
     this.animStroke(p, 0.7);
   }

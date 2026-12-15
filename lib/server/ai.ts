@@ -69,9 +69,12 @@ export async function streamWithTools(opts: {
   effort?: 'low' | 'medium' | 'high';
   onText: (delta: string) => void;
   signal?: AbortSignal;
+  /** Use the backup AI straight away (a redraw for pass holders and first lessons). */
+  forceBackup?: boolean;
 }) {
   let sent = false;
   const o = { ...opts, onText: (d: string) => { sent = true; opts.onText(d); } };
+  if (opts.forceBackup) { await claudeStream({ ...o, model: backupModel }); return; }
   await withBackup<unknown>(() => (provider === 'gemini' ? geminiStream(o) : claudeStream(o)), () => claudeStream({ ...o, model: backupModel }), () => sent);
 }
 

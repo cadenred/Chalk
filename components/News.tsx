@@ -3,6 +3,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { fetchT, isOffline } from '@/lib/client/net';
+import { Icon } from './Icon';
 
 export interface News { id: number; title: string | null; body: string; created_at: string; ends_at: string | null; personal?: boolean; quote?: string | null; photo?: { url: string } | null }
 
@@ -84,23 +85,38 @@ export function NewsPhoto({ p }: { p: { url: string } }) {
 /** Help → What's new: every message still running, newest first. */
 export function WhatsNew({ empty }: { empty?: string }) {
   const [list, setList] = useState<News[] | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
   useEffect(() => { load().then((d) => setList(d?.news || [])); }, []);
   if (!list) return null;
-  if (!list.length) return empty ? <p className="muted">{empty}</p> : null;
+  if (!list.length) return <p className="muted">{empty || 'Nothing new right now.'}</p>;
+  const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  const [first, ...older] = list;
   return (
-    <>
-      {!empty && <h3 className="hand">What&rsquo;s new</h3>}
-      <ul className="newslist">
-        {list.map((n) => (
-          <li key={n.id}>
-            <b>{n.title || 'From Chalk'}</b>
-            <span className="muted">{new Date(n.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
-            {n.quote && <p className="news-q">You wrote: &ldquo;{n.quote}&rdquo;</p>}
-            <p>{n.body}</p>
-          </li>
-        ))}
-      </ul>
-    </>
+    <div className="wn">
+      <article className="wn-hero">
+        {first.photo && <NewsPhoto p={first.photo} />}
+        <div className="wn-t">
+          <b className="hand">{first.title || 'From Chalk'}</b>
+          <span className="wn-d">{day(first.created_at)}</span>
+          {first.quote && <p className="news-q">You wrote: &ldquo;{first.quote}&rdquo;</p>}
+          <p className="wn-p">{first.body}</p>
+        </div>
+      </article>
+      {older.length > 0 && <div className="wn-k">Earlier</div>}
+      {older.map((n) => {
+        const o = openId === n.id;
+        return (
+          <div key={n.id} className={'wn-row' + (o ? ' open' : '')}>
+            <button aria-expanded={o} onClick={() => setOpenId(o ? null : n.id)}>
+              {n.photo && !o && <img className="wn-th" src={n.photo.url} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+              <span className="wn-tt"><b className="hand">{n.title || 'From Chalk'}</b><small>{day(n.created_at)}</small></span>
+              <Icon name={o ? 'close' : 'plus'} />
+            </button>
+            {o && <>{n.photo && <NewsPhoto p={n.photo} />}{n.quote && <p className="news-q">You wrote: &ldquo;{n.quote}&rdquo;</p>}<p className="wn-p">{n.body}</p></>}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

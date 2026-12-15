@@ -13,6 +13,8 @@ export interface UsageScope {
   budget?: boolean;
   /** Owner's testing switch: always this AI, no switching. */
   force?: 'gemini' | 'claude';
+  /** Admin test sweep: no speech is made. */
+  skipVoice?: boolean;
 }
 export const als = new AsyncLocalStorage<UsageScope>();
 

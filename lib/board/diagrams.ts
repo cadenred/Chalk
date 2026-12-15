@@ -11,8 +11,9 @@ import type { BoardEl, Pt } from '../types';
 import { BOARD_W } from '../types';
 import { Hand, J, arrowHead, r1 } from './hand';
 import { scalePath } from './shapes';
+import { KITS } from './kits';
 
-interface Part {
+export interface Part {
   name: string;
   label: string;
   /** Path data in the diagram's own frame. */
@@ -31,7 +32,7 @@ interface Part {
   /** Arrow from/to in frame coordinates (drawn with a head). */
   arrow?: [Pt, Pt];
 }
-interface Diagram { w: number; h: number; parts: Part[]; title?: string }
+export interface Diagram { w: number; h: number; parts: Part[]; title?: string }
 
 type O = Record<string, unknown>;
 const n = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d);
@@ -395,6 +396,7 @@ const DIAGRAMS: Record<string, (o: O) => Diagram> = {
   animal_cell: animalCell, cell: animalCell, plant_cell: plantCell, neuron: neuron, nerve_cell: neuron,
   lens: lens, ray_diagram: lens, lever: lever, seesaw: lever, pendulum: pendulum, incline: incline, ramp: incline, slope: incline,
   wave: wave, magnet: magnet, magnetic_field: magnet, atom: atom, bohr_atom: atom, molecule: molecule,
+  ...KITS,
 };
 export const DIAGRAM_NAMES = Object.keys(DIAGRAMS);
 

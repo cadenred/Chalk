@@ -15,7 +15,8 @@ You get the lesson's outline, where the learner is, what they said, and the mode
 Decide what they want:
 - "redirect": they want the rest taught differently (another method, an example, more visual, slower, step-by-step maths, a different angle, skip ahead, focus on one part).
 - "continue": the lesson is over (or nearly) and they want to go further on the SAME topic (a deeper point, a related follow-on, practice).
-- "question": a normal question about what's on screen that a short answer covers (only in mode "auto").
+- A correction is a "redirect": if they push back on what the lesson has been teaching ("no, I mean...", "that's not what I asked", "I actually want to know how to really do it"), the lesson went the wrong way. Replan the rest around what they actually meant, even when it sounds like a question. Read their words against the lesson's title and the last steps.
+- "question": a normal question about what's on screen that a short answer covers (only in mode "auto"; never when they are correcting or complaining about the lesson).
 - "unrelated": a different topic that deserves its own new lesson.
 - "unclear": you can't tell what they want changed.
 For redirect or continue, plan the new steps: a short chapter title and 2 to 5 step titles (redirect: replacing the rest of the lesson from where they are; continue: added after the end). Step titles are short (max 8 words).
@@ -27,7 +28,7 @@ export async function planSteer(o: { title: string; outline: Outline; at: number
   const content = `Lesson: ${JSON.stringify(o.title)}
 Steps:
 ${flat.map((s, i) => `${i + 1}. ${s}${i === o.at ? '   <- learner is here' : ''}`).join('\n')}
-Mode: ${o.mode}${o.mode === 'redirect' ? ' (they asked to change how it is taught; answer redirect unless it is clearly another topic)' : o.mode === 'continue' ? ' (the lesson ended; answer continue unless it is clearly another topic)' : ''}
+Mode: ${o.mode}${o.mode === 'redirect' ? ' (they asked to change how it is taught or corrected the lesson; answer redirect unless it is clearly another topic)' : o.mode === 'continue' ? ' (the lesson ended; answer continue unless it is clearly another topic)' : ''}
 Learner said: ${JSON.stringify(o.text)}`;
   if (env.fakeAi) return { kind: o.mode === 'auto' ? 'redirect' : o.mode, instruction: o.text, chapter: o.mode === 'continue' ? 'Going further' : 'Your way', steps: ['A new angle', 'Putting it together'] };
   const text = await quickText({ model: env.quickModel, system: SYSTEM, content, maxTokens: 500, effort: 'low', kind: 'intent', helper: true });

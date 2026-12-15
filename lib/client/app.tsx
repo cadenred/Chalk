@@ -189,8 +189,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const vv = window.visualViewport;
     if (!vv) return;
     const root = document.documentElement;
+    // Chrome on Android (keyboard overlays the page): the visual viewport doesn't shrink, so ask the keyboard itself.
+    const vk = (navigator as unknown as { virtualKeyboard?: { overlaysContent: boolean; boundingRect: DOMRect; addEventListener: (t: string, f: () => void) => void; removeEventListener: (t: string, f: () => void) => void } }).virtualKeyboard;
+    try { if (vk) vk.overlaysContent = true; } catch { /* ignore */ }
     const set = () => {
-      const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      const fromVv = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      const fromVk = vk ? Math.max(0, Math.round(vk.boundingRect?.height || 0)) : 0;
+      const kb = Math.max(fromVv, fromVk);
       root.style.setProperty('--kb', `${kb}px`);
       root.classList.toggle('kb', kb > 80);
     };
@@ -201,17 +206,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const a = document.activeElement as HTMLInputElement | null;
       if (!a || !(a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|file|button|submit|range|color)$/.test(a.type)))) return;
       const r = a.getBoundingClientRect();
-      const top = vv.offsetTop + 8, bottom = vv.offsetTop + vv.height - 12;
+      const top = vv.offsetTop + 8, bottom = vv.offsetTop + Math.min(vv.height, window.innerHeight - (parseInt(root.style.getPropertyValue('--kb')) || 0)) - 12;
       if (r.bottom > bottom || r.top < top) a.scrollIntoView({ block: r.height > vv.height * 0.6 ? 'start' : 'center', behavior: 'smooth' });
     };
     const later = (ms: number) => { clearTimeout(t); t = window.setTimeout(ensure, ms); };
     const onResize = () => { set(); later(60); };
     const onFocus = () => later(320); // after the keyboard has slid up
     set();
+    vk?.addEventListener('geometrychange', onResize);
     vv.addEventListener('resize', onResize);
     vv.addEventListener('scroll', set);
     document.addEventListener('focusin', onFocus);
-    return () => { clearTimeout(t); vv.removeEventListener('resize', onResize); vv.removeEventListener('scroll', set); document.removeEventListener('focusin', onFocus); };
+    return () => { clearTimeout(t); vk?.removeEventListener('geometrychange', onResize); vv.removeEventListener('resize', onResize); vv.removeEventListener('scroll', set); document.removeEventListener('focusin', onFocus); };
   }, []);
   // the funnel: opened the app (once a day), signed in (once)
   useEffect(() => {

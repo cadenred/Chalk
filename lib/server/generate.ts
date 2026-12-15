@@ -10,7 +10,8 @@ import { shapeToElements, type ShapeSpec } from '../board/shapes';
 import { layoutCircuit } from '../circuit/layout';
 import { simulate } from '../circuit/sim';
 import { JsonObjects, streamWithTools, type ToolDef } from './ai';
-import { env } from './env';
+import { backupOn, env } from './env';
+import { als } from './usage-scope';
 import { resolveImage } from './images';
 import { buildMap } from './maps';
 import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
@@ -19,7 +20,7 @@ import { voiceSeg } from './voice';
 import { fakeStream } from './fake';
 
 const OPS = new Set([
-  'scene.board.draw', 'scene.board.erase', 'scene.board.clear', 'scene.board.dim', 'scene.board.undim', 'scene.board.highlight',
+  'scene.board.draw', 'scene.board.morph', 'scene.board.erase', 'scene.board.clear', 'scene.board.dim', 'scene.board.undim', 'scene.board.highlight',
   'scene.board.note', 'scene.board.math_note', 'scene.board.set_text', 'scene.image.label', 'scene.image.show',
   'scene.board.shade', 'scene.board.unshade', 'scene.board.spotlight', 'scene.board.spotlight_off',
   'scene.pointer.at', 'scene.pointer.move', 'scene.pointer.hide', 'scene.pointer.trace', 'camera.focus', 'camera.reset',
@@ -31,6 +32,7 @@ const ALIAS: Record<string, string> = {
   pointer: 'scene.pointer.at', point_at: 'scene.pointer.at', move: 'scene.pointer.move', hide_pointer: 'scene.pointer.hide',
   focus: 'camera.focus', zoom: 'camera.focus', reset: 'camera.reset',
   shade: 'scene.board.shade', unshade: 'scene.board.unshade', fill: 'scene.board.shade', spotlight: 'scene.board.spotlight', spotlight_off: 'scene.board.spotlight_off',
+  morph: 'scene.board.morph', transform: 'scene.board.morph', change: 'scene.board.morph',
   trace: 'scene.pointer.trace', 'scene.image.spotlight': 'scene.board.spotlight', 'scene.image.zoom': 'camera.focus', 'camera.zoom': 'camera.focus',
   'scene.image.point': 'scene.pointer.at', 'scene.image.highlight': 'scene.board.highlight', 'scene.board.label': 'scene.image.label',
 };
@@ -48,7 +50,7 @@ export function cleanSeg(raw: Record<string, unknown>): Seg | null {
     if (!OPS.has(op)) continue;
     const at = Math.max(0, Math.min(n - 1, Math.round(Number(o.at) || 0)));
     const cmd: Cmd = { at, op };
-    for (const k of ['id', 'ref', 'text', 'tex'] as const) if (typeof o[k] === 'string') cmd[k] = o[k] as string;
+    for (const k of ['id', 'to', 'ref', 'text', 'tex'] as const) if (typeof o[k] === 'string') cmd[k] = o[k] as string;
     for (const k of ['x', 'y', 'zoom'] as const) if (typeof o[k] === 'number') cmd[k] = o[k] as number;
     cmds.push(cmd);
   }
@@ -123,9 +125,34 @@ class Ordered {
   done() { return this.chain; }
 }
 
-export interface GenResult { step: Step; outline: Outline | null }
+export interface GenResult { step: Step; outline: Outline | null; redone?: boolean }
+
+/** Shapes that actually draw the thing. A fresh step with none of these is only boxes, arrows and words. */
+const RICH = new Set(['diagram', 'icon', 'sketch', 'image', 'map', 'circuit', 'plot', 'bars', 'timeline', 'math', 'polygon', 'curve', 'ellipse']);
+
+const REDRAW_NUDGE = `Your last try at this step drew only boxes, arrows and words, which teaches nothing. Start it again and draw the real thing: a diagram kit (heart, head, vessel, lungs, digestive, ear, skin, plant, cell, states_of_matter, supply_demand, water_cycle, earth_layers, fraction, right_triangle, number_line, lens, lever, wave, atom, molecule...), icons arranged into a scene, a sketch of the object, a real photo, a map, a plot or a timeline. Show where it is, then zoom in on the part that changes. Do not output a plain rectangle with a name in it.`;
 
 export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Line) => void, signal?: AbortSignal): Promise<GenResult> {
+  const first = await attemptStep(lesson, idx, emit, signal, '', !env.fakeAi);
+  if ('step' in first) return first;
+  console.warn(`[chalk] step ${idx} came back as boxes only; drawing it again`);
+  const second = (await attemptStep({ ...lesson, outline: first.outline ?? lesson.outline }, idx, emit, signal, REDRAW_NUDGE, false)) as GenResult;
+  return { ...second, redone: true };
+}
+
+async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) => void, signal: AbortSignal | undefined, nudge: string, judge: boolean): Promise<GenResult | { redo: true; outline: Outline | null }> {
+  // Until we know the step draws something real, hold back its board and speech (not the outline or stage lines).
+  let hold = judge, dead = false, rich = false, redo = false;
+  const buf: Line[] = [];
+  const emit = (l: Line) => {
+    if (dead) return;
+    if (hold && l.type !== 'outline' && l.type !== 'stage' && l.type !== 'step') buf.push(l);
+    else rawEmit(l);
+  };
+  const release = () => { if (!hold) return; hold = false; buf.splice(0).forEach((l) => rawEmit(l)); };
+  const ac = new AbortController();
+  if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener('abort', () => ac.abort(), { once: true }); }
+  const refSet = new Set<string>();
   let outline = lesson.outline;
   const step: Step = { index: idx, chapter: 0, title: '', clear: idx === 0, elements: [], segs: [], refs: {} };
   if (outline) {
@@ -140,13 +167,14 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
   prev.forEach((s) => s.elements.forEach((e) => ids.add(e.id)));
   const q = new Ordered(emit);
   let segK = 0;
+  let ringed = false; // one ring per step
   let failed: string | null = null;
   let ended = false;
   const saveAudio = (k: number, say: string) => (bytes: Buffer) =>
     store.saveAudio(`${lesson.id}/${idx}-${k}-${createHash('sha1').update(say).digest('hex').slice(0, 8)}.mp3`, bytes);
 
   const onObj = (o: Record<string, unknown>) => {
-    if (failed || ended) return;
+    if (failed || ended || redo) return;
     switch (o.type) {
       case 'outline': {
         if (outline) return;
@@ -170,6 +198,8 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
         const spec = { ...o, type: String(o.shape ?? o.kind ?? ''), id: String(o.id ?? '') } as ShapeSpec;
         if (!spec.id || ids.has(spec.id)) spec.id = `${spec.id || 'e'}_${idx}_${ids.size}`;
         ids.add(spec.id);
+        if (spec.ref) refSet.add(String(spec.ref));
+        if (RICH.has(spec.type)) rich = true;
         if (spec.type === 'circuit' || spec.type === 'image' || spec.type === 'map') emit({ type: 'stage', stage: spec.type });
         q.push(resolveShape(spec, step));
         return;
@@ -177,6 +207,23 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
       case 'seg': {
         const seg = cleanSeg(o);
         if (!seg) return;
+        // rings are rare: at most one per step, and and only when it names something
+        seg.do = seg.do.filter((c) => {
+          if (c.op !== 'scene.board.highlight') return true;
+          const t = c.ref || c.id;
+          if (!t || ringed) return false;
+          ringed = true;
+          return true;
+        });
+        if (hold) {
+          // Judge once the first segment shows what the step points at.
+          if (rich || !step.clear) release();
+          else {
+            const named = seg.do.map((c) => c.id || c.ref).filter((t): t is string => !!t);
+            const known = (t: string) => ids.has(t) || refSet.has(t) || [...ids].some((i) => t.startsWith(i + '.'));
+            if (named.length && named.every(known)) { redo = true; dead = true; buf.length = 0; ac.abort(); return; }
+          }
+        }
         const k = segK++;
         step.segs.push(seg);
         const voiced = voiceSeg(seg, saveAudio(k, seg.say)).then((audio) => {
@@ -215,25 +262,36 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
     splitter.push(d);
   };
   if (env.fakeAi) {
-    await fakeStream(lesson.query, idx, onText, signal);
+    await fakeStream(lesson.query, idx, onText, ac.signal);
   } else {
-    const prompt = idx === 0 && !outline
+    const base = idx === 0 && !outline
       ? outlineAndFirstStepPrompt(lesson.query)
       : nextStepPrompt(lesson.guide ? `${lesson.query}\n\nWhat the learner asked for along the way (follow it closely for this and every later step):\n${lesson.guide}` : lesson.query, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)');
-    await streamWithTools({
-      model: env.lessonModel,
-      system: LESSON_SYSTEM,
-      messages: [{ role: 'user', content: prompt }],
-      tools: [SOLVE_TOOL],
-      effort: env.lessonEffort,
-      maxTokens: 12000,
-      onText,
-      signal,
-    });
+    const prompt = nudge ? `${base}\n\n${nudge}` : base;
+    try {
+      await streamWithTools({
+        model: env.lessonModel,
+        system: LESSON_SYSTEM,
+        messages: [{ role: 'user', content: prompt }],
+        tools: [SOLVE_TOOL],
+        // the first step plans the lesson's drawings, so it gets a little more thought
+        effort: idx === 0 && env.lessonEffort === 'low' ? 'medium' : env.lessonEffort,
+        maxTokens: 12000,
+        onText,
+        signal: ac.signal,
+        // the redraw goes to the backup AI for pass holders and first lessons; everyone else stays on the main one
+        forceBackup: !!nudge && backupOn && !!als.getStore()?.priority,
+      });
+    } catch (e) {
+      if (!redo) throw e;
+    }
   }
+  if (redo) return { redo: true, outline };
   splitter.flush();
+  release();
   console.log(`[chalk] timing step ${idx} model-done=${Date.now() - tStart}ms`);
   await q.done();
+  release();
   console.log(`[chalk] timing step ${idx} all-sent=${Date.now() - tStart}ms`);
   if (failed) throw new GenError(failed, 'refused');
   if (!step.segs.length) throw new GenError('The lesson step came back empty.', 'empty');

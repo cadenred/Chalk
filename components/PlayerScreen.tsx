@@ -20,7 +20,7 @@ import { googleSignIn } from '@/lib/client/signin';
 import { GoogleG } from './GoogleG';
 import { AgreeLine } from './LegalPage';
 import { FailAsk, RatePanel, ReportSheet } from './Feedback';
-import { ContinueSheet, DIRECTION_RE, DirectionSheet, NewTopicSheet } from './Steer';
+import { ContinueSheet, CORRECTION_RE, DIRECTION_RE, DirectionSheet, NewTopicSheet } from './Steer';
 import { Tracker, type TrackKind } from '@/lib/client/track';
 
 const sub = (s: string) => s.split(/_(\w+)/).map((p, i) => (i % 2 ? <sub key={i}>{p}</sub> : p));
@@ -198,7 +198,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   };
   /** A question, unless it sounds like "teach it another way". */
   const askOrSteer = (text: string) => {
-    if (config?.mode === 'full' && DIRECTION_RE.test(text)) { steer(text, 'auto'); return; }
+    if (config?.mode === 'full' && (DIRECTION_RE.test(text) || CORRECTION_RE.test(text))) { steer(text, 'auto'); return; }
     T('ask');
     P()?.ask(text);
   };
@@ -452,7 +452,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
             {!listen.typed && <div className="lh">{!listen.typed && <div className="bars"><i /><i /><i /><i /></div>}<span>{listen.label}</span></div>}
             {listen.typed ? (
               <form onSubmit={(e) => { e.preventDefault(); const t = listen.text.trim(); setListen(null); if (t) askOrSteer(t); else P()?.releaseHold(true); }}>
-                <input autoFocus value={listen.text} onChange={(e) => setListen({ ...listen, text: e.target.value })} onKeyDown={(e) => e.key === 'Escape' && cancelTyped()} placeholder="Ask about this step" aria-label="Your question" enterKeyHint="send" />
+                <textarea autoFocus rows={1} value={listen.text} ref={(t) => { if (t) { t.style.height = 'auto'; t.style.height = Math.min(168, Math.max(24, t.scrollHeight)) + 'px'; } }} onChange={(e) => setListen({ ...listen, text: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') cancelTyped(); else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} placeholder="Ask about this step" aria-label="Your question" enterKeyHint="send" />
                 <button type="button" className="round" aria-label="Cancel" onClick={cancelTyped}><Icon name="close" /></button>
                 <button className="round silver" aria-label="Ask"><Icon name="send" /></button>
               </form>

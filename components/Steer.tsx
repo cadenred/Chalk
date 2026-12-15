@@ -7,6 +7,8 @@ export const CONTINUE_CHIPS = ['Go deeper', 'Give me practice questions', 'Show 
 
 /** Spoken or typed words that sound like "teach it another way" rather than a question. */
 export const DIRECTION_RE = /\b(different(ly)?( way| method| approach)?|another (way|method|approach)|other (way|method)|instead|use (an?|some) (example|analogy|diagram|picture)|with (an?) (example|analogy)|more visual|step[- ]by[- ]step|slow(er)? down|go slower|too (fast|slow|hard|easy|basic)|i (don'?t|do not) (get|understand) (it|this)|explain (it|this|that) (differently|again|another way)|teach (it|me|this) (differently|another way|again)|change (the|how)|skip (this|ahead)|focus (on|more))\b/i;
+/** "No, I mean...", "that's not what I asked": the learner is correcting the lesson, so it should change course rather than answer on the side. */
+export const CORRECTION_RE = /^\s*(no+\b|nope\b|nah\b|wrong\b|not (that|what|really)\b|that'?s not (what|it|right)\b|i (actually )?(mean|meant)\b|what i (mean|meant|want|wanted|asked)\b|(but )?(i|we) (was|were) (asking|talking) (about|of)\b|actually[, ]|you (misunderstood|got it wrong|didn'?t (get|answer))\b|i (didn'?t|did not) (ask|mean) )|\b(i (actually |really )?(mean|meant)|not what i (asked|meant|wanted)|what i (actually|really) (mean|meant|want|wanted|asked)|you('re| are) (not|off|missing))\b/i;
 
 /** "Teach it differently": quick chips, or say it your way. */
 export function DirectionSheet({ onPick, onClose, busy }: { onPick: (text: string) => void; onClose: () => void; busy: boolean }) {

@@ -161,6 +161,10 @@ g[data-id] { transition: opacity .45s; }
 .listen.typed form { margin-top: 0; }
 .listen input:focus, .listen input:focus-visible { outline: none; background: var(--surface2); }
 .listen input { outline: none; flex: 1; height: 44px; border-radius: 999px; border: 0; background: var(--surface); color: var(--ink); padding: 0 16px; font: inherit; font-size: 16px; }
+.listen textarea { flex: 1; min-width: 0; align-self: flex-end; box-sizing: content-box; height: 24px; max-height: 168px; overflow-y: auto; scrollbar-width: none; resize: none; outline: none; border: 0; border-radius: 22px; background: var(--surface); color: var(--ink); padding: 10px 16px; font: inherit; font-size: 16px; line-height: 24px; }
+.listen textarea::-webkit-scrollbar { display: none; }
+.listen textarea:focus, .listen textarea:focus-visible { outline: none; background: var(--surface2); }
+.listen.typed form { align-items: flex-end; }
 .bars { display: flex; gap: 3px; align-items: center; height: 16px; }
 .bars i { width: 3px; height: 100%; background: var(--hi); border-radius: 2px; animation: bar .9s infinite ease-in-out; }
 .bars i:nth-child(2) { animation-delay: .15s; } .bars i:nth-child(3) { animation-delay: .3s; } .bars i:nth-child(4) { animation-delay: .45s; }
@@ -294,7 +298,7 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 
 /* ---------- landing (signed-out "/") ---------- */
 .landing { max-width: 560px; margin: 0 auto; padding: 0 22px calc(30px + env(safe-area-inset-bottom)); }
-.ld-top { height: 84px; display: flex; align-items: center; justify-content: space-between; }
+.ld-top { height: 84px; display: flex; align-items: center; justify-content: space-between; padding-right: 54px; }
 .ld-signin { height: 38px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--soft); text-decoration: none; }
 .ld-top .mark { font-size: 40px; margin: 0; }
 .ld-hero { padding: 6vh 0 34px; }
@@ -654,3 +658,33 @@ html.kb .player { bottom: var(--kb, 0px); } /* lesson cards with a text box (rat
 .upgrade { position: fixed; top: 16px; left: 76px; height: 52px; padding: 0 22px; border-radius: 999px; display: inline-flex; align-items: center; background: var(--silver); color: var(--on-silver); font-family: var(--hand); font-weight: 700; font-size: 22px; text-decoration: none; z-index: 15; }
 .faq.how { margin-bottom: 8px; }
 .faq.how .guide { padding: 0 16px 10px; }
+.faq.how .guide li { background: none; border-radius: 0; margin-top: 0; }
+.faq.how > li > button .hand { font-size: 30px; font-weight: 700; line-height: 1.1; }
+
+/* Admin sweep */
+.sweep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; padding: 0 16px 40px; }
+.sweep-card { margin: 0; background: var(--surface2); border-radius: 24px; overflow: hidden; display: flex; flex-direction: column; }
+.sweep-pic { aspect-ratio: 4 / 3; display: grid; place-items: center; background: #141517; }
+.sweep-pic svg { width: 100%; height: 100%; display: block; }
+.sweep-card figcaption { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.sweep-card figcaption .muted { font-size: 12px; }
+
+/* What's new (from the + menu): newest in full, earlier ones as small rows that open on tap. Titles in the chalk font. */
+.wn { display: grid; gap: 10px; }
+.wn-hero { background: var(--surface2); border-radius: 24px; overflow: hidden; }
+.wn-hero .news-ph { margin: 0; border-radius: 0; max-height: 32dvh; }
+.wn-t { padding: 12px 16px 16px; display: grid; gap: 2px; }
+.wn-t b, .wn-row b { font-family: var(--hand); font-weight: 700; }
+.wn-t b { font-size: 26px; line-height: 1.1; }
+.wn-d { font-size: 12px; color: var(--faint); margin-bottom: 6px; }
+.wn-p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--dim); white-space: pre-wrap; }
+.wn-k { font-size: 12px; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; margin: 6px 6px 0; }
+.wn-row { background: var(--surface2); border-radius: 20px; padding: 0 16px; }
+.wn-row button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; text-align: left; color: var(--ink); }
+.wn-row button svg { width: 12px; height: 12px; flex: none; opacity: .7; }
+.wn-row b { font-size: 22px; line-height: 1.1; }
+.wn-row small { margin-left: 8px; font-size: 12px; color: var(--faint); }
+.wn-row.open .wn-p { padding-bottom: 14px; }
+.wn-th { width: 44px; height: 44px; border-radius: 14px; object-fit: cover; flex: none; background: var(--board); }
+.wn-tt { flex: 1; min-width: 0; }
+.wn-row .news-ph { margin: 0 0 10px; }
