@@ -82,13 +82,14 @@ export function NewsPhoto({ p }: { p: { url: string } }) {
 }
 
 /** Help → What's new: every message still running, newest first. */
-export function WhatsNew() {
+export function WhatsNew({ empty }: { empty?: string }) {
   const [list, setList] = useState<News[] | null>(null);
   useEffect(() => { load().then((d) => setList(d?.news || [])); }, []);
-  if (!list?.length) return null;
+  if (!list) return null;
+  if (!list.length) return empty ? <p className="muted">{empty}</p> : null;
   return (
     <>
-      <h3 className="hand">What&rsquo;s new</h3>
+      {!empty && <h3 className="hand">What&rsquo;s new</h3>}
       <ul className="newslist">
         {list.map((n) => (
           <li key={n.id}>
@@ -101,4 +102,21 @@ export function WhatsNew() {
       </ul>
     </>
   );
+}
+
+/** How many messages are newer than the last one this person saw (for the + menu). */
+export function useUnseenNews(): number {
+  const { me, config } = useApp();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!me || config?.mode !== 'full' || me.unlimited) return;
+    load().then((d) => {
+      if (!d) return;
+      let local = '';
+      try { local = localStorage.getItem(SEEN) || ''; } catch { /* ignore */ }
+      const seen = [local, d.seenAt || ''].sort().pop() || '';
+      setN(d.news.filter((x) => x.created_at > seen).length);
+    });
+  }, [me, config]);
+  return n;
 }

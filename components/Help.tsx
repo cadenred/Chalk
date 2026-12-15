@@ -1,5 +1,4 @@
 'use client';
-import { WhatsNew } from './News';
 import { HelpFeedback } from './Feedback';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -45,8 +44,9 @@ export function HelpSheet() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
   const [faq, setFaq] = useState<number | null>(null);
+  const [how, setHow] = useState(false);
   useEffect(() => {
-    const h = () => { setOpen(true); setFaq(null); };
+    const h = () => { setOpen(true); setFaq(null); setHow(false); };
     window.addEventListener('chalk:help', h);
     return () => window.removeEventListener('chalk:help', h);
   }, []);
@@ -63,13 +63,18 @@ export function HelpSheet() {
       <div className="scrim" onClick={() => setOpen(false)} />
       <div className="sheet help" role="dialog" aria-label="Help">
         <div className="grab" />
-        <h3 className="hand">How it works</h3>
-        <ul className="guide">
-          {GUIDE.map((g) => (
-            <li key={g.title}><span className="ic"><Icon name={g.icon} /></span><div><b>{g.title}</b><span>{g.text}</span></div></li>
-          ))}
+        <ul className="faq how">
+          <li>
+            <button aria-expanded={how} onClick={() => setHow(!how)}><span className="hand">How it works</span><Icon name={how ? 'close' : 'plus'} /></button>
+            {how && (
+              <ul className="guide">
+                {GUIDE.map((g) => (
+                  <li key={g.title}><span className="ic"><Icon name={g.icon} /></span><div><b>{g.title}</b><span>{g.text}</span></div></li>
+                ))}
+              </ul>
+            )}
+          </li>
         </ul>
-        <WhatsNew />
         <h3 className="hand">Questions</h3>
         <ul className="faq">
           {FAQ.map((f) => ({ ...f, a: f.a.replace('{free} every day', perDay(config?.signupFree ?? 2)).replace('{cap}', perDayCap(config?.fairUseDay)).replace('{asks}', String(config?.asksPerLesson ?? 10)).replace('{asks4}', String((config?.asksPerLesson ?? 10) * 4)) })).map((f, i) => (

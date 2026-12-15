@@ -4,16 +4,22 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { Icon } from './Icon';
-import { openHelp } from './Help';
+import { WhatsNew, useUnseenNews } from './News';
 import { openInstall, useInstall } from './Install';
+import { passLeft } from '@/lib/plans';
 
 /** The floating + menu, pinned to the top-left. */
 export function Menu() {
   const [open, setOpen] = useState(false);
-  const { resume } = useApp();
+  const { me, config } = useApp();
+  const [news, setNews] = useState(false);
+  const unseen = useUnseenNews();
+  const passEnd = me?.pass ? new Date(me.pass.until).getTime() - Date.now() : 0;
+  const lastDays = !!me?.pass && passEnd < 2 * 864e5;
   const { can: canInstall } = useInstall();
   const router = useRouter();
   const path = usePathname();
+  const showUpgrade = config?.mode === 'full' && !!me && !me.pass && !me.unlimited && path !== '/credits';
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -32,14 +38,24 @@ export function Menu() {
         </button>
         <Link tabIndex={open ? 0 : -1} href="/library"><span className="ic"><Icon name="book" /></span>Library</Link>
         <Link tabIndex={open ? 0 : -1} href="/lessons"><span className="ic"><Icon name="list" /></span>My lessons</Link>
-        <Link tabIndex={open ? 0 : -1} href="/credits"><span className="ic"><Icon name="coin" /></span>Plans</Link>
-        <Link tabIndex={open ? 0 : -1} href={resume ? `/l/${resume.id}?step=${resume.step}` : '#'} aria-disabled={!resume}>
-          <span className="ic"><Icon name="resume" /></span>Resume{resume ? <em>Step {resume.step + 1}</em> : null}
-        </Link>
+        <Link tabIndex={open ? 0 : -1} href="/credits"><span className="ic"><Icon name="coin" /></span>Plans{me?.pass ? (lastDays ? <em className="hi">{passEnd < 864e5 ? 'Ends today' : 'Ends tomorrow'} · Renew</em> : <em>{me.pass.name} · {passLeft(me.pass.until).replace(' left', '')}</em>) : null}</Link>
+        <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); setNews(true); }}>
+          <span className="ic"><Icon name="lesson" /></span>What&rsquo;s new{unseen > 0 ? <em>{unseen} new</em> : null}
+        </button>
         <Link tabIndex={open ? 0 : -1} href="/account"><span className="ic"><Icon name="user" /></span>Account</Link>
-        <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openHelp(); }}><span className="ic"><Icon name="help" /></span>Help</button>
         {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Chalk</button> : null}
       </nav>
+      {showUpgrade && !open && <Link href="/credits" className="upgrade">Upgrade</Link>}
+      {news && (
+        <>
+          <div className="scrim" onClick={() => setNews(false)} />
+          <div className="sheet" role="dialog" aria-label="What's new">
+            <div className="grab" />
+            <h3 className="hand">What&rsquo;s new</h3>
+            <WhatsNew empty="Nothing new right now." />
+          </div>
+        </>
+      )}
       <button className="round silver fab" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name={open ? 'close' : 'plus'} />
       </button>

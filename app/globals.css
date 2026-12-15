@@ -67,7 +67,7 @@ a { color: inherit; }
 .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100dvh; padding-bottom: 8vh; }
 .mark { font-family: var(--hand); font-weight: 700; font-size: 76px; line-height: 1; letter-spacing: 1px; margin-bottom: 26px; }
 .ask { width: 100%; max-width: 440px; display: flex; align-items: flex-end; gap: 8px; background: var(--panel2); border-radius: 32px; padding: 8px 8px 8px 22px; }
-.ask textarea { flex: 1; margin-bottom: 12px; align-self: flex-end; background: none; border: 0; color: var(--ink); font-family: inherit; font-size: 17px; line-height: 1.35; resize: none; outline: none; height: 24px; max-height: 168px; overflow-y: auto; padding: 0; }
+.ask textarea { scrollbar-width: none; flex: 1; margin-bottom: 12px; align-self: flex-end; background: none; border: 0; color: var(--ink); font-family: inherit; font-size: 17px; line-height: 1.35; resize: none; outline: none; height: 24px; max-height: 168px; overflow-y: auto; padding: 0; }
 .ask textarea::placeholder { color: var(--faint); }
 .ask .round { width: 48px; height: 48px; }
 .ask .round.live { background: var(--hi); }
@@ -649,3 +649,8 @@ html.kb .player { bottom: var(--kb, 0px); } /* lesson cards with a text box (rat
 .page > .bar { height: 84px; padding-left: 0; padding-right: 0; justify-content: center; }
 .page.adm .adm-nav { justify-content: safe center; }
 .admload { position: static; transform: none; width: auto; padding: 14vh 0; clip-path: none; }
+
+.ask textarea::-webkit-scrollbar { display: none; }
+.upgrade { position: fixed; top: 16px; left: 76px; height: 52px; padding: 0 22px; border-radius: 999px; display: inline-flex; align-items: center; background: var(--silver); color: var(--on-silver); font-family: var(--hand); font-weight: 700; font-size: 22px; text-decoration: none; z-index: 15; }
+.faq.how { margin-bottom: 8px; }
+.faq.how .guide { padding: 0 16px 10px; }
