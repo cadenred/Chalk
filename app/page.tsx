@@ -311,7 +311,7 @@ function Home() {
             <h3 className="hand">{me?.guest || (config?.guest && me?.guestLeft === 0) ? 'Sign in to keep going' : 'Sign in to start this lesson'}</h3>
             <p className="muted">&ldquo;{signIn}&rdquo;</p>
             {signWhy && <p className="muted" role="status">{signWhy} Sign in with Google to start straight away.</p>}
-            <p className="muted">{me?.guest ? `Sign in to keep your lesson and get ${perDayText} every day.` : `It\u2019s free with your Google account, and you get ${perDayText} every day.`} Chalk keeps your Google name, email and photo for your account.</p>
+            <p className="muted">{me?.guest ? `Sign in to keep your lesson and get ${perDayText} every day.` : `It\u2019s free with your Google account, and you get ${perDayText} every day.`}</p>
             <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 14 }} onClick={() => google(signIn)} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
             <AgreeLine />
           </div>

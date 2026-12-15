@@ -13,13 +13,14 @@ export function Menu() {
   const [open, setOpen] = useState(false);
   const { me, config } = useApp();
   const [news, setNews] = useState(false);
+  const [going, setGoing] = useState<string | null>(null); // the row just tapped: it stays lit until the next page is up
   const unseen = useUnseenNews();
   const passEnd = me?.pass ? new Date(me.pass.until).getTime() - Date.now() : 0;
   const lastDays = !!me?.pass && passEnd < 2 * 864e5;
   const { can: canInstall } = useInstall();
   const router = useRouter();
   const path = usePathname();
-  const showUpgrade = config?.mode === 'full' && !!me && !me.pass && !me.unlimited && path !== '/credits';
+  const showUpgrade = config?.mode === 'full' && !!me?.signedIn && !me.guest && !me.pass && !me.unlimited && path === '/'; // Home only, signed in, no pass
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -29,20 +30,20 @@ export function Menu() {
     document.addEventListener('keydown', k);
     return () => { document.removeEventListener('pointerdown', h); document.removeEventListener('keydown', k); };
   }, [open]);
-  useEffect(() => setOpen(false), [path]);
+  useEffect(() => { setOpen(false); setGoing(null); }, [path]);
   return (
     <div ref={ref}>
       <nav className={'menu' + (open ? '' : ' off')} aria-label="Menu" aria-hidden={!open}>
         <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); if (path === '/') document.getElementById('q')?.focus(); else router.push('/?new=1'); }}>
           <span className="ic"><Icon name="lesson" /></span>New lesson
         </button>
-        <Link tabIndex={open ? 0 : -1} href="/library"><span className="ic"><Icon name="book" /></span>Library</Link>
-        <Link tabIndex={open ? 0 : -1} href="/lessons"><span className="ic"><Icon name="list" /></span>My lessons</Link>
-        <Link tabIndex={open ? 0 : -1} href="/credits"><span className="ic"><Icon name="coin" /></span>Plans{me?.pass ? (lastDays ? <em className="hi">{passEnd < 864e5 ? 'Ends today' : 'Ends tomorrow'} · Renew</em> : <em>{me.pass.name} · {passLeft(me.pass.until).replace(' left', '')}</em>) : null}</Link>
+        <Link tabIndex={open ? 0 : -1} href="/library" className={going === "/library" ? "go" : undefined} onClick={() => setGoing("/library")}><span className="ic"><Icon name="book" /></span>Library</Link>
+        <Link tabIndex={open ? 0 : -1} href="/lessons" className={going === "/lessons" ? "go" : undefined} onClick={() => setGoing("/lessons")}><span className="ic"><Icon name="list" /></span>My lessons</Link>
+        <Link tabIndex={open ? 0 : -1} href="/credits" className={going === "/credits" ? "go" : undefined} onClick={() => setGoing("/credits")}><span className="ic"><Icon name="coin" /></span>Plans{me?.pass ? (lastDays ? <em className="hi">{passEnd < 864e5 ? 'Ends today' : 'Ends tomorrow'} · Renew</em> : <em>{me.pass.name} · {passLeft(me.pass.until).replace(' left', '')}</em>) : null}</Link>
         <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); setNews(true); }}>
           <span className="ic"><Icon name="lesson" /></span>What&rsquo;s new{unseen > 0 ? <em>{unseen} new</em> : null}
         </button>
-        <Link tabIndex={open ? 0 : -1} href="/account"><span className="ic"><Icon name="user" /></span>Account</Link>
+        <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => setGoing("/account")}><span className="ic"><Icon name="user" /></span>Account</Link>
         {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Chalk</button> : null}
       </nav>
       {showUpgrade && !open && <Link href="/credits" className="upgrade">Upgrade</Link>}

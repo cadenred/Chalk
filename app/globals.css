@@ -688,3 +688,16 @@ html.kb .player { bottom: var(--kb, 0px); } /* lesson cards with a text box (rat
 .wn-th { width: 44px; height: 44px; border-radius: 14px; object-fit: cover; flex: none; background: var(--board); }
 .wn-tt { flex: 1; min-width: 0; }
 .wn-row .news-ph { margin: 0 0 10px; }
+
+/* Instant tap feedback: every button, pill and row answers the finger at once (no wait for the next page) */
+button, a, .btn, .round, [role="button"] { touch-action: manipulation; }
+.btn, .round, .loginpill, .upgrade, .chip, .tb, .wa-ic { transition: transform .08s ease-out, filter .08s ease-out, background-color .12s; }
+.btn:active:not(:disabled), .round:active:not(:disabled), .loginpill:active, .upgrade:active, .chip:active, .tb:active:not(:disabled), .wa-ic:active { transform: scale(.94); filter: brightness(.88); }
+html[data-theme="light"] .btn:active:not(:disabled), html[data-theme="light"] .round:active:not(:disabled) { filter: brightness(.9); }
+.menu a:active, .menu button:active, .menu a.go, .menu button.go { background: var(--surface2); transform: scale(.98); }
+.menu a.go .ic, .menu a.go em { color: var(--ink); }
+.route-wait { min-height: 60dvh; display: grid; place-items: center; color: var(--faint); }
+.route-wait .dots i { width: 6px; height: 6px; margin: 0 3px; }
+@media (prefers-reduced-motion: reduce) { .btn:active, .round:active { transform: none; } }
+.who span.av.ic { display: grid; place-items: center; }
+.who span.av.ic svg { display: block; }

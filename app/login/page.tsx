@@ -69,7 +69,6 @@ function Login() {
       {!usePhone ? (
         <>
           <button className="btn pri gbtn" style={{ width: '100%', height: 52 }} onClick={google} disabled={busy}>{busy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
-          <p className="login-note">Chalk keeps your Google name, email and photo, plus the lessons and questions you make. The Privacy Policy lists everything.</p>
           <AgreeLine />
         </>
       ) : (

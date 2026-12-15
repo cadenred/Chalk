@@ -6,7 +6,6 @@ import { Icon } from '@/components/Icon';
 import { Avatar } from '@/components/Avatar';
 import { passLeft } from '@/lib/plans';
 import { Menu } from '@/components/Menu';
-import { openHelp } from '@/components/Help';
 import { openInstall, useInstall } from '@/components/Install';
 import { useApp } from '@/lib/client/app';
 
@@ -102,7 +101,6 @@ export default function Account() {
       <ul className="rows">
         <li className="themerow"><span>Theme</span><ThemePicker /></li>
         {canInstall && <li><button onClick={openInstall}><span className="ic"><Icon name="install" /></span>Install Chalk</button></li>}
-        <li><button onClick={openHelp}><span className="ic"><Icon name="help" /></span>Help</button></li>
         {signedIn && me?.unlimited && <li><Link href="/admin"><span className="ic"><Icon name="user" /></span>Admin</Link></li>}
         {signedIn && <li><button onClick={signOut}><span className="ic"><Icon name="back" /></span>Sign out</button></li>}
       </ul>
