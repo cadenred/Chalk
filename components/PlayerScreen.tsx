@@ -475,8 +475,18 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
                   <p className="small">Chapter {card.chapter + 1}{card.title ? ` · ${card.title}` : ''}</p>
                   <ol>{card.items.map((t, i) => <li key={i} className={i === card.cur ? 'cur' : ''}>{sub(t)}</li>)}</ol>
                   <div className="row">
-                    <button className="btn" onClick={() => { T('replay'); P()?.recapReplay(); }}>Replay</button>
-                    <button className="btn pri" onClick={() => P()?.recapContinue()}>{card.last ? 'Finish' : 'Continue'}</button>
+                    {card.last ? (
+                      <>
+                        <button className="btn" onClick={() => { T('replay'); setRate(false); P()?.jump(0); }}>Watch again</button>
+                        <button className="btn" onClick={() => P()?.recapContinue()}>Finish</button>
+                        <button className="btn pri" onClick={() => setSteerUi('continue')}>Keep going</button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn" onClick={() => { T('replay'); P()?.recapReplay(); }}>Replay</button>
+                        <button className="btn pri" onClick={() => P()?.recapContinue()}>Continue</button>
+                      </>
+                    )}
                   </div>
                 </>
               )}
@@ -500,15 +510,13 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
                       <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 6 }} onClick={signIn} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
                       <AgreeLine style={{ marginTop: 6 }} />
                       <div className="row">
-                        <button className="btn" onClick={() => { T('replay'); setRate(false); P()?.jump(0); }}>Watch again</button>
-                        <button className="btn" onClick={() => setSteerUi('continue')}>Keep going</button>
+                        <button className="btn" onClick={() => router.push('/')}>End</button>
                       </div>
                     </>
                   ) : (
                   <div className="row">
                     <button className="btn" onClick={share}>Share</button>
-                    <button className="btn" onClick={() => { T('replay'); setRate(false); P()?.jump(0); }}>Watch again</button>
-                    <button className="btn pri" onClick={() => setSteerUi('continue')}>Keep going</button>
+                    <button className="btn pri" onClick={() => router.push('/')}>End</button>
                   </div>
                   )}
                   {(rate || pv === 'rate') && meta && <RatePanel lesson={meta.id} step={stepRef.current} />}
