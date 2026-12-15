@@ -220,7 +220,7 @@ export interface ClientConfig {
   payments: boolean;
   supabaseUrl?: string;
   supabaseKey?: string;
-  plans: { id: string; kind: 'pass' | 'pack'; name: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }[];
+  plans: { id: string; kind: 'pass' | 'pack'; name: string; label?: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }[];
   /** WhatsApp help is set up (the number itself stays on the server). */
   help?: boolean;
   /** Most new lessons a pass holder can make per day (CHALK_FAIR_USE_DAY), shown on every pass. */

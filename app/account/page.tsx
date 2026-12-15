@@ -63,7 +63,7 @@ export default function Account() {
   let plan = '';
   if (signedIn && me) {
     if (me.unlimited) plan = 'Unlimited';
-    else if (me.pass) plan = `${me.pass.name} · ${passLeft(me.pass.until)}`;
+    else if (me.pass) plan = `${me.pass.name}${me.pass.label ? ` (${me.pass.label})` : ''} · ${passLeft(me.pass.until)}`;
     else {
       const f = me.freeLessons ?? 0, c = me.credits ?? 0;
       plan = [f ? `${f} free today` : '', c ? `${plural(c, 'lesson')} left` : ''].filter(Boolean).join(' · ') || 'No free lessons left today';

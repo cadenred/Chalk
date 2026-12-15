@@ -30,9 +30,9 @@ function Credits() {
   const free = me?.freeLessons ?? 0, credits = me?.credits ?? 0;
   const lessons = (free ? `${free} free lesson${free > 1 ? 's' : ''} left today` : '') + (free && credits ? ' · ' : '') + (credits ? `${credits} lesson${credits > 1 ? 's' : ''}` : '');
   const nFree = config?.signupFree ?? 2;
-  const note = `${nFree > 0 ? `Everyone gets ${perDay(nFree)}, refilled at midnight. ` : ''}Library lessons are always free to watch. You pay once. Nothing renews by itself.`;
+  const note = `${nFree > 0 ? `Everyone gets ${perDay(nFree)}, refilled at midnight. ` : ''}Every pass gives you ${perDayCap(config?.fairUseDay)}. Library lessons are always free to watch. You pay once. Nothing renews by itself.`;
   const bal = me?.local ? 'Unlimited (local mode)' : me?.unlimited ? 'Unlimited'
-    : me?.pass ? `${me.pass.name} · ${passLeft(me.pass.until)}`
+    : me?.pass ? `${me.pass.name}${me.pass.label ? ` (${me.pass.label})` : ''} · ${passLeft(me.pass.until)}`
     : lessons || (nFree > 0 ? `No free lessons left today · more ${refillIn()}` : 'No lessons left');
 
   function watch(reference: string) {

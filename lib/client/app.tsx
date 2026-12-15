@@ -15,7 +15,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { noteNavigation } from './back';
 import { perDay, refillIn } from '@/lib/client/refill';
 
-export interface Me { signedIn: boolean; guest?: boolean; guestLeft?: number; aiMode?: 'auto' | 'gemini' | 'claude'; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; freePerDay?: number; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; askPass?: boolean; onboard?: boolean; study?: string | null; setupWarn?: string | null }
+export interface Me { signedIn: boolean; guest?: boolean; guestLeft?: number; aiMode?: 'auto' | 'gemini' | 'claude'; local?: boolean; phone?: string | null; email?: string | null; freeLessons: number | null; freePerDay?: number; credits: number | null; unlimited?: boolean; welcome?: number; pass?: { name: string; label?: string; until: string } | null; name?: string | null; avatar?: string | null; adminOff?: 'local' | 'no_owners' | null; askPass?: boolean; onboard?: boolean; study?: string | null; setupWarn?: string | null }
 export interface ResumeItem { id: string; title: string; step: number; frac?: number; at?: string }
 
 interface AppCtx {

@@ -1,4 +1,25 @@
+import type { Metadata } from 'next';
 import { PlayerScreen } from '@/components/PlayerScreen';
+import { staticLesson } from '@/lib/demo';
+import { store } from '@/lib/server/store';
+
+/** Shared links: the lesson's own topic and drawing on the preview card (public finished lessons only; the rest keep the plain Chalk card). */
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  try {
+    let title = '';
+    if (staticLesson(id)) title = id === 'demo' ? "Thevenin's theorem" : 'How Chalk works';
+    else {
+      const l = await store.getLesson(id);
+      if (l && l.status === 'complete' && !l.hidden) title = (l.title || l.query || '').trim();
+    }
+    if (!title) return {};
+    const img = [{ url: `/api/lessons/${encodeURIComponent(id)}/share`, width: 1200, height: 630, alt: title }];
+    const description = 'Watch it drawn and explained on Chalk. Tap any part to ask about it.';
+    return { title: `${title} | Chalk`, description, openGraph: { title, description, siteName: 'Chalk', type: 'website', images: img }, twitter: { card: 'summary_large_image', title, description, images: img } };
+  } catch { return {}; }
+}
+
 
 export default async function LessonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ live?: string; step?: string; r?: string; at?: string }> }) {
   const { id } = await params;

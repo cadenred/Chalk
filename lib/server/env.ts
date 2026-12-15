@@ -1,6 +1,7 @@
 import 'server-only';
 import type { ClientConfig } from '../types';
 import { emailList } from '../email';
+import { friendlyPass, passKind } from '../passnames';
 
 const e = (k: string) => (process.env[k] || '').trim();
 
@@ -68,24 +69,24 @@ export const backupModel = e('CHALK_BACKUP_MODEL') || 'claude-haiku-5-5';
 export const backupOn = provider === 'gemini' && !!env.anthropicKey && !env.fakeAi;
 export const aiOn = env.fakeAi || (provider === 'gemini' ? !!env.geminiKey : !!env.anthropicKey);
 
-export interface Plan { id: string; kind: 'pass' | 'pack'; name: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }
+export interface Plan { id: string; kind: 'pass' | 'pack'; name: string; label?: string; ghs: number; days?: number; lessons?: number; recommended?: boolean }
 
 /**
  * Prices, all from env so they change without code (edit in Vercel, then redeploy):
- *  CHALK_PASSES      "Name:days:cedis" list, shown in this order. Default "3-Month Pass:90:149,Month Pass:30:59,Week Pass:7:25,Day Pass:1:12". A 1-day pass lasts 24 hours from payment.
- *  CHALK_RECOMMENDED name of the pass to raise and pre-select. Default "Month Pass".
+ *  CHALK_PASSES      "Name:days:cedis" list, shown in this order. Default "Wise:90:149,Sharp:30:59,Keen:7:25,Curious:1:12". A 1-day pass lasts 24 hours from payment.
+ *  CHALK_RECOMMENDED name of the pass to raise and pre-select. Default "Sharp".
  *  CHALK_STARTER     "lessons:cedis" for an optional one-off pack, e.g. "5:10". Default off ("0").
  *  CHALK_FAIR_USE_DAY most new lessons per day on a pass, shown on every pass card and in the copy. Default 10.
  */
 export const PLANS: Plan[] = (() => {
   const plans: Plan[] = [];
-  const raw = e('CHALK_PASSES') || '3-Month Pass:90:149,Month Pass:30:59,Week Pass:7:25,Day Pass:1:12';
+  const raw = e('CHALK_PASSES') || 'Wise:90:149,Sharp:30:59,Keen:7:25,Curious:1:12';
   raw.split(',').forEach((x, i) => {
     const [name, d, g] = x.split(':').map((y) => y.trim());
     const days = Number(d), ghs = Number(g);
-    if (name && Number.isInteger(days) && days > 0 && days <= 400 && ghs > 0 && ghs <= 10000) plans.push({ id: `pass${i}`, kind: 'pass', name: name.slice(0, 40), days, ghs });
+    if (name && Number.isInteger(days) && days > 0 && days <= 400 && ghs > 0 && ghs <= 10000) plans.push({ id: `pass${i}`, kind: 'pass', name: passKind(days).name, label: passKind(days).label, days, ghs });
   });
-  const rec = (e('CHALK_RECOMMENDED') || 'Month Pass').toLowerCase();
+  const rec = friendlyPass(e('CHALK_RECOMMENDED') || 'Sharp').toLowerCase();
   const hit = plans.find((p) => p.name.toLowerCase() === rec) || plans[Math.floor(plans.length / 2)];
   if (hit) hit.recommended = true;
   const [l, g] = (e('CHALK_STARTER') || '0').split(':').map((y) => Number(y.trim()));

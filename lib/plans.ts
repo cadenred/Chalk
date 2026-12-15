@@ -12,7 +12,7 @@ export function cedis(x: number) {
 export const perDayCap = (cap = 10) => `up to ${cap} new lesson${cap === 1 ? '' : 's'} a day`;
 
 export function planLength(p: PlanT, cap = 10) {
-  if (p.kind === 'pack') return `${p.lessons} new lessons`;
+  if (p.kind === 'pack') return `${p.lessons} new lesson${p.lessons === 1 ? '' : 's'}`;
   const d = p.days ?? 0;
   if (d === 1) return `24 hours · up to ${cap} new lesson${cap === 1 ? '' : 's'}`;
   if (d >= 60 && d % 30 === 0) return `${d / 30} months · ${perDayCap(cap)}`;

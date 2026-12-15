@@ -40,12 +40,14 @@ function Home() {
   useEffect(() => { if (sp.get('new') || sp.get('q')) ta.current?.focus(); }, [sp]);
 
   // grow the textarea
-  useEffect(() => {
+  const grow = () => {
     const t = ta.current;
     if (!t) return;
-    t.style.height = '24px';
-    t.style.height = Math.min(96, t.scrollHeight) + 'px';
-  }, [q]);
+    t.style.height = 'auto';
+    t.style.height = Math.max(24, Math.min(168, t.scrollHeight)) + 'px';
+  };
+  useEffect(grow, [q]);
+  useEffect(() => { const f = () => grow(); window.addEventListener('resize', f); document.fonts?.ready.then(f).catch(() => {}); return () => window.removeEventListener('resize', f); }, []);
 
   // "already in the library" check while typing
   useEffect(() => {
@@ -254,7 +256,7 @@ function Home() {
   const left = me?.unlimited ? Infinity : me?.freeLessons ?? 0, credits = me?.credits ?? 0;
   const local = config?.mode !== 'full';
   const canStart = local || !!me?.unlimited || !!me?.pass || left > 0 || credits > 0;
-  const note = me?.unlimited ? 'Unlimited on your account.' : me?.pass ? `Included in your ${me.pass.name}.` : left > 0 ? `Uses 1 of today's ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} lessons.` : `You've used today's free lessons. They refill ${refillIn()}.`;
+  const note = me?.unlimited ? 'Unlimited on your account.' : me?.pass ? '' : left > 0 ? `Uses 1 of today's ${left} free lesson${left > 1 ? 's' : ''}.` : credits > 0 ? `Uses 1 of your ${credits} lessons.` : `You've used today's free lessons. They refill ${refillIn()}.`;
   return (
     <main className="screen home">
       <Menu />
@@ -267,7 +269,7 @@ function Home() {
         <form className="ask" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
           <textarea
             id="q" ref={ta} rows={1} value={q} placeholder={listening ? 'Listening…' : 'Ask anything'} aria-label="Your question"
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setQ(e.target.value); grow(); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q); } }}
           />
           <button type="button" className={'round silver' + (listening ? ' live' : '')} aria-label={has ? 'Ask' : listening ? 'Stop listening' : 'Speak your question'} onClick={mic} disabled={busy}>
@@ -330,7 +332,7 @@ function Home() {
                   ))}
                   <button className="chip ghost" onClick={() => { setSheet(null); setQ(sheet.text); setTimeout(() => ta.current?.focus(), 50); }}>Something else</button>
                 </div>
-                {config?.mode === 'full' && <p className="muted">{note}</p>}
+                {config?.mode === 'full' && note && <p className="muted">{note}</p>}
                 {!canStart && <div className="row"><button className="btn pri" onClick={() => router.push('/credits?wall=1')}>Top up</button></div>}
               </>
             ) : (

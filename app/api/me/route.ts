@@ -1,4 +1,5 @@
 import { env, mode } from '@/lib/server/env';
+import { friendlyPass, passLabel } from '@/lib/passnames';
 import { json } from '@/lib/server/http';
 import { admin, clientIds, currentUser } from '@/lib/server/supabase';
 import { freeLeft } from '@/lib/server/free';
@@ -45,7 +46,7 @@ export async function GET(req: Request) {
   admin().from('profiles').update({ last_seen: new Date().toISOString(), ...(meta.name ? { name: meta.name } : {}), ...(meta.avatar ? { avatar_url: meta.avatar } : {}), ...(u.email ? { email: u.email } : {}) }).eq('id', u.id).then(() => undefined, () => undefined);
   // Free new lessons left today (null = migration 0009 not run yet: fall back to the old balance).
   const left = u.owner ? null : (await freeLeft([u.id]))?.get(u.id);
-  const pass = data?.pass_until && new Date(data.pass_until).getTime() > Date.now() ? { name: data.pass_name || 'Pass', until: data.pass_until } : null;
+  const pass = data?.pass_until && new Date(data.pass_until).getTime() > Date.now() ? { name: friendlyPass(data.pass_name), label: passLabel(data.pass_name), until: data.pass_until } : null;
   // Pass ended in the last 30 days and wasn't renewed: ask once what would make Chalk worth it.
   let askPass = false;
   const ended = data?.pass_until ? new Date(data.pass_until).getTime() : 0;
