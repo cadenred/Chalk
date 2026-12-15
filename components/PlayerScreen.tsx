@@ -171,9 +171,9 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   const steer = async (text: string, mode: 'auto' | 'redirect' | 'continue', confirm = false) => {
     const p = P();
     if (!meta || !p) return;
-    if (typeof navigator !== 'undefined' && !navigator.onLine) { toast('You\u2019re offline. Connect to change the lesson.'); if (mode === 'auto') p.ask(text); return; }
+    if (typeof navigator !== 'undefined' && !navigator.onLine) { toast('You\u2019re offline. Connect to change direction.'); if (mode === 'auto') p.ask(text); return; }
     setSteering(true);
-    if (mode !== 'continue') { p.pause(); setSteerUi((u) => (u && typeof u === 'object' && ('confirm' in u || 'choose' in u) ? null : u)); if (mode !== 'auto') toast('Got it. Changing the lesson…'); }
+    if (mode !== 'continue') { p.pause(); setSteerUi((u) => (u && typeof u === 'object' && ('confirm' in u || 'choose' in u) ? null : u)); if (mode !== 'auto') toast('Got it. Changing direction…'); }
     try {
       const r = await fetchT(`/api/lessons/${encodeURIComponent(meta.id)}/steer`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode, text, step: Math.max(0, stepRef.current), ...(confirm ? { confirm: true } : {}) }) });
       const j = await r.json().catch(() => ({}));
@@ -181,7 +181,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
         if (mode === 'auto') p.releaseHold(false);
         if (j.code === 'guest_limit') { toast(j.why ? `${j.why} Sign in to keep going.` : j.error); return; }
         if (r.status === 402) { router.push('/credits?wall=1'); return; }
-        toast(j.error || 'Couldn\u2019t change the lesson. Try again.');
+        toast(j.error || 'Couldn\u2019t change direction. Try again.');
         return;
       }
       if (j.kind === 'question') { T('ask'); p.ask(text); return; }
@@ -192,7 +192,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       if (j.kind === 'unrelated') { setSteerUi({ newTopic: text }); return; }
       setSteerUi(null);
       T(mode === 'continue' ? 'step' : 'seek');
-      if (mode === 'auto') toast('Got it. Changing the lesson…');
+      if (mode === 'auto') toast('Got it. Changing direction…');
       if (j.copy) toast('This is your own copy. The library lesson stays as it is.');
       router.replace(`/l/${encodeURIComponent(j.id)}?live=1&step=${j.step}&r=${Date.now()}`);
     } catch {
@@ -631,7 +631,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
           </div>
         </>
       )}
-      {steering && <div className="ov" style={{ zIndex: 60 }}><div className="card"><h3>One moment</h3><p>Changing the lesson <span className="dots"><i /><i /><i /></span></p></div></div>}
+      {steering && <div className="ov" style={{ zIndex: 60 }}><div className="card"><h3>Changing direction</h3><p>One moment <span className="dots"><i /><i /><i /></span></p></div></div>}
       {steerUi === 'direction' && <DirectionSheet busy={steering} onClose={() => setSteerUi(null)} onPick={(t) => steer(t, 'redirect')} />}
       {steerUi === 'continue' && <ContinueSheet busy={steering} onClose={() => setSteerUi(null)} onPick={(t) => steer(t, 'continue')} />}
       {steerUi && typeof steerUi === 'object' && 'choose' in steerUi && <ChooseSheet text={steerUi.choose} busy={steering} onClose={() => { setSteerUi(null); P()?.releaseHold(false); }} onAnswer={() => { const t = steerUi.choose; setSteerUi(null); T('ask'); P()?.ask(t); }} onChange={() => steer(steerUi.choose, 'redirect')} />}

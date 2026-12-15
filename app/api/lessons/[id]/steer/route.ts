@@ -95,7 +95,7 @@ async function handle(req: Request, id: string) {
   } catch (e) {
     console.error('[chalk] steer', e);
     if (charge) await refundOne(user.id, charge);
-    return fail(500, 'Couldn’t change the lesson. Try again.');
+    return fail(500, 'Couldn’t change direction. Try again.');
   } finally {
     admin(); // keep the import used in every build mode
   }

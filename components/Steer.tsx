@@ -84,7 +84,7 @@ export function ChooseSheet({ text, onAnswer, onChange, onClose, busy }: { text:
         <p className="muted">&ldquo;{text}&rdquo;</p>
         <div className="row">
           <button className="btn" disabled={busy} onClick={onAnswer}>Answer this</button>
-          <button className="btn pri" disabled={busy} onClick={onChange}>{busy ? 'Changing…' : 'Change the lesson'}</button>
+          <button className="btn pri" disabled={busy} onClick={onChange}>{busy ? 'Changing…' : 'Change direction'}</button>
         </div>
       </div>
     </>
@@ -99,10 +99,10 @@ export function ConfirmCostSheet({ onGo, onClose, busy }: { onGo: () => void; on
       <div className="sheet" role="dialog" aria-label="Make your own version">
         <div className="grab" />
         <h3 className="hand">Make your own version?</h3>
-        <p className="muted">This lesson is shared, so Chalk makes you a copy and changes that. It uses one of your lessons for today. The original stays as it is.</p>
+        <p className="muted">This lesson is shared, so Chalk makes you your own copy, and the copy changes its direction. It uses one of your lessons for today. The original stays as it is.</p>
         <div className="row">
           <button className="btn" disabled={busy} onClick={onClose}>Keep watching</button>
-          <button className="btn pri" disabled={busy} onClick={onGo}>{busy ? 'One moment…' : 'Change it'}</button>
+          <button className="btn pri" disabled={busy} onClick={onGo}>{busy ? 'One moment…' : 'Change direction'}</button>
         </div>
       </div>
     </>
