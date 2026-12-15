@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Icon } from '@/components/Icon';
+import { Loading } from '@/components/admin/AdminShell';
 import { GuestFails } from '@/components/GuestFails';
 import { useApp } from '@/lib/client/app';
 
@@ -76,7 +77,7 @@ export function FeedbackView() {
   if (!me) return null;
   if (!me.unlimited) return <p className="muted" style={{ margin: 20 }}>Owners only.</p>;
   if (err) return <p className="err" style={{ margin: 20 }}>{err}</p>;
-  if (!d) return <p className="muted" style={{ margin: 20 }}>Loading <span className="dots"><i /><i /><i /></span></p>;
+  if (!d) return <Loading words="Reading what people said" />;
   const s = d.summary;
   const items = d.items.filter((i) => show === 'all' || !i.done);
   return (

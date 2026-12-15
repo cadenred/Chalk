@@ -56,6 +56,30 @@ export async function POST(req: Request) {
   return json({ ok: true, id: data.id });
 }
 
+const Edit = z.object({
+  id: z.number().int().positive(),
+  title: z.string().trim().max(80).optional(),
+  body: z.string().trim().min(1).max(1200),
+  ends: z.string().datetime().nullable().optional(),
+  image: z.string().max(500).nullable().optional(),
+  again: z.boolean().optional(), // show it again to people who already saw it
+});
+
+/** Owner: change a message already sent (text, picture, end date). It doesn't pop up again unless `again` is set. */
+export async function PATCH(req: Request) {
+  const o = await requireOwner();
+  if (o instanceof Response) return o;
+  const b = await parseBody(req, Edit);
+  if (b instanceof Response) return b;
+  if (b.image && !ownImage(b.image)) return fail(400, 'Pick one of your pictures.');
+  const row: Record<string, unknown> = { title: b.title || null, body: b.body, ends_at: b.ends ?? null };
+  if (b.again) row.created_at = new Date().toISOString();
+  let { error } = await admin().from('announcements').update({ ...row, image: b.image ?? null }).eq('id', b.id);
+  if (error && /image/.test(error.message)) ({ error } = await admin().from('announcements').update(row).eq('id', b.id)); // before migration 0015
+  if (error) return fail(500, `Could not save: ${error.message}`);
+  return json({ ok: true });
+}
+
 /** Owner: take a message down. */
 export async function DELETE(req: Request) {
   const o = await requireOwner();

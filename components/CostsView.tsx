@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { Loading } from '@/components/admin/AdminShell';
 import { useApp } from '@/lib/client/app';
 
 interface Costs {
@@ -27,7 +28,7 @@ export function CostsView() {
   }, [me]);
   return (
     <>
-      {!me ? null : !me.unlimited ? <p className="muted" style={{ margin: 20 }}>Owners only.</p> : err ? <p className="err" style={{ margin: 20 }}>{err}</p> : !c ? <p className="muted" style={{ margin: 20 }}>Loading <span className="dots"><i /><i /><i /></span></p> : (
+      {!me ? null : !me.unlimited ? <p className="muted" style={{ margin: 20 }}>Owners only.</p> : err ? <p className="err" style={{ margin: 20 }}>{err}</p> : !c ? <Loading words="Counting the money" /> : (
         <>
           <div className="acct">
             <div className="nums">

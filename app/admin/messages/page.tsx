@@ -6,7 +6,7 @@ import { AdminShell, Loading } from '@/components/admin/AdminShell';
 import { useApp } from '@/lib/client/app';
 import { getJson, when } from '@/lib/client/admin';
 
-interface Msg { id: number; title: string | null; body: string; to_user: string | null; toName: string | null; created_at: string; ends_at: string | null; art?: number | null }
+interface Msg { id: number; title: string | null; body: string; to_user: string | null; toName: string | null; created_at: string; ends_at: string | null; art?: number | null; image?: string | null }
 interface Img { id: number | null; url: string; builtin: boolean }
 
 
@@ -91,6 +91,8 @@ function Messages() {
   const [pick, setPick] = useState<string | null>(null); // null = no picture
   const [crop, setCrop] = useState<{ src: string; file?: File } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null); // editing a message already sent
+  const [again, setAgain] = useState(false);
   useEffect(() => { getJson<{ images: Img[] }>('/api/admin/news/photos').then((j) => setImgs(j.images), (e) => setImgErr(e.message)); }, []);
   function choose(f: File | undefined) {
     if (!f) return;
@@ -124,8 +126,21 @@ function Messages() {
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!body.trim() || busy) return;
-    if (one && !to.trim()) { toast('Type their email.'); return; }
+    if (editId == null && one && !to.trim()) { toast('Type their email.'); return; }
     setBusy(true);
+    if (editId != null) {
+      const r = await fetch('/api/admin/news', {
+        method: 'PATCH', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: editId, title: title.trim(), body: body.trim(), ends: ends ? new Date(ends + 'T23:59:59').toISOString() : null, image: pick, again }),
+      });
+      const j = await r.json().catch(() => ({}));
+      setBusy(false);
+      if (!r.ok) { toast(j.error || 'Could not save.'); return; }
+      cancelEdit();
+      toast(again ? 'Saved. It pops up again for everyone.' : 'Saved. People who already saw it won\u2019t see it again.');
+      load();
+      return;
+    }
     const r = await fetch('/api/admin/news', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ title: title.trim() || undefined, body: body.trim(), to: one ? to.trim() : undefined, ends: ends ? new Date(ends + 'T23:59:59').toISOString() : null, image: pick }),
@@ -137,6 +152,12 @@ function Messages() {
     toast(one ? 'Sent. It pops up on their next open.' : 'Sent. It pops up for everyone on their next open.');
     load();
   }
+  function startEdit(m: Msg) {
+    setEditId(m.id); setTitle(m.title || ''); setBody(m.body); setPick(m.image || null); setAgain(false); setCrop(null);
+    setEnds(m.ends_at ? m.ends_at.slice(0, 10) : '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function cancelEdit() { setEditId(null); setTitle(''); setBody(''); setEnds(''); setPick(null); setAgain(false); setCrop(null); }
   async function remove(m: Msg) {
     const r = await fetch('/api/admin/news?id=' + m.id, { method: 'DELETE' });
     if (!r.ok) { toast('Could not take it down.'); return; }
@@ -147,11 +168,12 @@ function Messages() {
   return (
     <>
       <form className="msg-form" onSubmit={send}>
-        <div className="seg adm-seg" role="radiogroup" aria-label="Send to">
+        {editId != null && <p className="adm-pad" style={{ margin: '0 0 4px' }}><b>Editing a sent message</b> <button type="button" className="btn" style={{ height: 30, marginLeft: 8 }} onClick={cancelEdit}>Cancel</button></p>}
+        {editId == null && <div className="seg adm-seg" role="radiogroup" aria-label="Send to">
           <button type="button" role="radio" aria-checked={!one} className={!one ? 'sel' : ''} onClick={() => setOne(false)}>Everyone</button>
           <button type="button" role="radio" aria-checked={one} className={one ? 'sel' : ''} onClick={() => setOne(true)}>One person</button>
-        </div>
-        {one && (toName && to === sp.get('to')
+        </div>}
+        {editId == null && one && (toName && to === sp.get('to')
           ? <p className="muted adm-pad">To {toName} <button type="button" className="btn" style={{ height: 30, marginLeft: 8 }} onClick={() => setTo('')}>Change</button></p>
           : <label className="field"><input value={to} onChange={(e) => setTo(e.target.value)} placeholder="Their email" aria-label="Their email" inputMode="email" /></label>)}
         <label className="field"><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" aria-label="Title" maxLength={80} /></label>
@@ -163,7 +185,8 @@ function Messages() {
           onDone={(b) => upload(new File([b], 'crop.jpg', { type: 'image/jpeg' }))} />}
         <h2 className="adm-h" style={{ margin: '10px 0 0' }}>Preview</h2>
         <Preview title={title} body={body} photo={pick} />
-        <div className="row"><button className="btn pri" disabled={busy || !body.trim()}>{busy ? 'Sending…' : 'Send'}</button></div>
+        {editId != null && <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} style={{ width: 'auto' }} /><span className="muted" style={{ fontSize: 13 }}>Show again to everyone who already saw it</span></label>}
+        <div className="row"><button className="btn pri" disabled={busy || !body.trim()}>{busy ? (editId != null ? 'Saving…' : 'Sending…') : editId != null ? 'Save changes' : 'Send'}</button></div>
       </form>
       <h2 className="adm-h">Pictures</h2>
       <p className="muted adm-pad" style={{ marginTop: 0, fontSize: 13 }}>Tap one to use it for this message, then crop it to fit if you like. Uploads are cropped to the popup's frame and kept here for later. JPEG, PNG or WebP, up to 5 MB.</p>
@@ -194,7 +217,7 @@ function Messages() {
                 <span>{m.body}</span>
                 <span>{m.to_user ? `To ${m.toName}` : 'To everyone'} · {when(m.created_at)}{m.ends_at ? ` · ${running(m) ? 'until' : 'ended'} ${when(m.ends_at)}` : ''}</span>
               </span>
-              <div className="adm-acts"><button className="btn adm-del" onClick={() => remove(m)}>Take down</button></div>
+              <div className="adm-acts"><button className="btn" onClick={() => startEdit(m)}>Edit</button><button className="btn adm-del" onClick={() => remove(m)}>Take down</button></div>
             </li>
           )) : <li className="muted adm-pad">Nothing sent yet.</li>}
         </ul>
