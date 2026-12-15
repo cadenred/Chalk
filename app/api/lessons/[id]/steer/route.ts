@@ -18,6 +18,7 @@ const Body = z.object({
   mode: z.enum(['auto', 'redirect', 'continue']),
   text: z.string().trim().min(2).max(400),
   step: z.number().int().min(-1).max(80),
+  confirm: z.boolean().optional(),
 });
 
 /**
@@ -66,6 +67,8 @@ async function handle(req: Request, id: string) {
   const inPlace = mine && !!row && (row.status !== 'complete' || !!row.hidden);
   const sameDay = mine && row!.charged_day === today();
   let charge: string | null = null;
+  // a copy of a shared lesson costs a lesson: say so first, and only go ahead once they've agreed
+  if (!inPlace && !user.owner && !sameDay && !b.confirm) return json({ kind: 'confirm' });
   if (!user.owner && !sameDay) {
     const c = await useOne(user, req);
     if (c instanceof Response) return c;

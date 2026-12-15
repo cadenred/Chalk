@@ -69,3 +69,39 @@ export function NewTopicSheet({ text, onNew, onClose }: { text: string; onNew: (
     </>
   );
 }
+
+/** Not sure if it's a question or a change of plan: let the learner say. */
+export function ChooseSheet({ text, onAnswer, onChange, onClose, busy }: { text: string; onAnswer: () => void; onChange: () => void; onClose: () => void; busy: boolean }) {
+  return (
+    <>
+      <div className="scrim" onClick={() => !busy && onClose()} />
+      <div className="sheet" role="dialog" aria-label="Answer or change">
+        <div className="grab" />
+        <h3 className="hand">What do you want?</h3>
+        <p className="muted">&ldquo;{text}&rdquo;</p>
+        <div className="row">
+          <button className="btn" disabled={busy} onClick={onAnswer}>Answer this</button>
+          <button className="btn pri" disabled={busy} onClick={onChange}>{busy ? 'Changing…' : 'Change the lesson'}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Changing a library lesson makes your own copy, which uses one of today's lessons. */
+export function ConfirmCostSheet({ onGo, onClose, busy }: { onGo: () => void; onClose: () => void; busy: boolean }) {
+  return (
+    <>
+      <div className="scrim" onClick={() => !busy && onClose()} />
+      <div className="sheet" role="dialog" aria-label="Make your own version">
+        <div className="grab" />
+        <h3 className="hand">Make your own version?</h3>
+        <p className="muted">This lesson is shared, so Chalk makes you a copy and changes that. It uses one of your lessons for today. The original stays as it is.</p>
+        <div className="row">
+          <button className="btn" disabled={busy} onClick={onClose}>Keep watching</button>
+          <button className="btn pri" disabled={busy} onClick={onGo}>{busy ? 'One moment…' : 'Change it'}</button>
+        </div>
+      </div>
+    </>
+  );
+}
