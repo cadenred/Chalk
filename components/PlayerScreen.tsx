@@ -532,7 +532,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
               {!ns && card?.kind === 'end' && (
                 <>
                   <h3>That&rsquo;s the lesson</h3>
-                  {card.live && <p>{meta?.hidden ? 'This topic stays private, so it isn\u2019t added to the public library.' : 'Your lesson is saved to the library.'}</p>}
+                  {card.live && <p>{meta?.hidden ? (meta.hiddenReason === 'personal' ? 'Saved to My lessons.' : 'This topic stays private, so it isn\u2019t added to the public library.') : 'Your lesson is saved to the library.'}</p>}
                   {me?.guest || pv === 'end_guest' ? (
                     <>
                       <p>Sign in to keep this lesson and get {perDayText} every day.</p>

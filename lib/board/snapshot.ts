@@ -54,7 +54,10 @@ function bounds(els: BoardEl[]) {
 }
 
 /** The SVG for a library card. theme: the board's colours in dark or light mode. */
-export function boardSvg(els: BoardEl[], theme: 'dark' | 'light' = 'dark'): string {
+export interface SnapLabel { x: number; y: number; size: number; fill: string; anchor?: string; text: string }
+/** With `labels`, words and formulas are not written into the SVG but handed back here, so the caller can draw them in its own font
+ *  (an SVG used as a picture inside the share image is drawn without the handwriting font, and its words come out as boxes). */
+export function boardSvg(els: BoardEl[], theme: 'dark' | 'light' = 'dark', labels?: SnapLabel[]): string {
   const chalk = theme === 'dark' ? '#efefef' : '#1c1c1e';
   const accent = theme === 'dark' ? '#f2d16b' : '#a6731a';
   const dim = theme === 'dark' ? '#9b9ca0' : '#5d5e62';
@@ -76,9 +79,11 @@ export function boardSvg(els: BoardEl[], theme: 'dark' | 'light' = 'dark'): stri
       out.push(`<circle cx="${e.x}" cy="${e.y}" r="${e.big ? 3.5 : 2.5}" fill="${chalk}"/>`);
     } else if (e.type === 'text' && e.style !== 'credit') {
       const fill = e.style === 'faint' ? dim : e.style === 'accent' ? accent : chalk;
-      out.push(`<text x="${e.x}" y="${e.y}" font-size="${(e.size || 20) * (e.k || 1)}" fill="${fill}"${e.anchor ? ` text-anchor="${e.anchor}"` : ''}>${esc(e.text)}</text>`);
+      if (labels) labels.push({ x: e.x, y: e.y, size: (e.size || 20) * (e.k || 1), fill, anchor: e.anchor, text: e.text });
+      else out.push(`<text x="${e.x}" y="${e.y}" font-size="${(e.size || 20) * (e.k || 1)}" fill="${fill}"${e.anchor ? ` text-anchor="${e.anchor}"` : ''}>${esc(e.text)}</text>`);
     } else if (e.type === 'math') {
-      out.push(`<text x="${e.x}" y="${e.y}" font-size="${e.size || 20}" fill="${chalk}">${esc(texToPlain(e.tex))}</text>`);
+      if (labels) labels.push({ x: e.x, y: e.y, size: e.size || 20, fill: chalk, text: texToPlain(e.tex) });
+      else out.push(`<text x="${e.x}" y="${e.y}" font-size="${e.size || 20}" fill="${chalk}">${esc(texToPlain(e.tex))}</text>`);
     }
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x.toFixed(1)} ${y.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}" preserveAspectRatio="xMidYMid meet">`

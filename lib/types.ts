@@ -203,6 +203,8 @@ export interface LessonMeta {
   isOwner?: boolean;
   /** Kept out of the public library (sensitive topic, or hidden by the owner). */
   hidden?: boolean;
+  /** Why it's hidden: 'personal' is a learner's own copy of a lesson. */
+  hiddenReason?: string;
   /** Static demo lessons carry their steps and tap explanations inline. */
   demo?: boolean;
 }

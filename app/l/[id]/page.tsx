@@ -5,7 +5,7 @@ import { store } from '@/lib/server/store';
 
 const SITE_DESC = 'Ask anything. Watch the answer drawn on a board while it talks you through it, step by step. Tap any part to ask about it.';
 
-/** Shared links: the lesson's own topic and drawing on the preview card (public finished lessons only; the rest keep the plain Chalk card). */
+/** Shared links: the lesson's own topic and drawing on the preview card (public finished lessons and learners' own copies; the rest keep the plain Chalk card). */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   try {
@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (staticLesson(id)) title = id === 'demo' ? "Thevenin's theorem" : 'How Chalk works';
     else {
       const l = await store.getLesson(id);
-      if (l && l.status === 'complete' && !l.hidden) title = (l.title || l.query || '').trim();
+      if (l && l.status === 'complete' && (!l.hidden || l.hidden_reason === 'personal')) title = (l.title || l.query || '').trim();
     }
     if (!title) return {};
     const img = [{ url: `/api/lessons/${encodeURIComponent(id)}/share`, width: 1200, height: 630, alt: 'Chalk' }];
