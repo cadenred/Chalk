@@ -13,7 +13,7 @@ const Body = z.object({
   body: z.string().trim().min(1).max(1200),
   to: z.string().trim().max(200).optional(), // empty = everyone; a user id or an email
   ends: z.string().datetime().nullable().optional(),
-  image: z.string().max(500).nullable().optional(), // a built-in or uploaded picture; null = take turns
+  image: z.string().max(500).nullable().optional(), // a built-in or uploaded picture; null = none
 });
 
 /** Owner: every message sent, newest first. */

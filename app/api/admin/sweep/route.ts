@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto';
 import { boardSvg } from '@/lib/board/snapshot';
-import { generateStep } from '@/lib/server/generate';
+import { drawsSomething, generateStep } from '@/lib/server/generate';
 import { json, fail } from '@/lib/server/http';
 import { requireOwner } from '@/lib/server/owner';
 import { env } from '@/lib/server/env';
@@ -35,8 +35,10 @@ export async function POST(req: Request) {
     const r = await usageScope({ kind: 'sweep', userId: u.id, force: ai, priority: ai === 'claude', skipVoice: true }, () => generateStep(lesson, 0, emit));
     const paths = els.filter((e) => e.type === 'path').length;
     const photos = els.filter((e) => e.type === 'image').length;
+    const kinds = Object.entries(r.kinds || {}).map(([k, v]) => `${v} ${k}`).join(', ');
+    const hasMath = els.some((e) => e.type === 'math');
     const texts = els.filter((e) => e.type === 'text').length;
-    return json({ ok: true, title: title || r.step.title, redone: !!r.redone, paths, photos, texts, plain: paths < 6 && !photos, ms: Date.now() - t0, svg: boardSvg(els), say: says.slice(0, 3).join(' ') });
+    return json({ ok: true, title: title || r.step.title, redone: !!r.redone, paths, photos, texts, plain: !drawsSomething(r.kinds || {}, 3), kinds, ms: Date.now() - t0, svg: boardSvg(els), imgs: els.filter((e) => e.type === 'image').map((e) => (e as { alt?: string }).alt || 'photo'), hasMath, say: says.slice(0, 3).join(' ') });
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : 'Failed', ms: Date.now() - t0 });
   }

@@ -54,6 +54,11 @@ Shapes (every element has a unique "id" and usually a "ref"). Pictures first:
     plant: soil, roots, stem, leaf_left, leaf_right, sun, light, water, co2_in, o2_out (photosynthesis).
     states_of_matter: solid, liquid, gas (particles in boxes).   water_cycle: sun, sea, land, evaporation, cloud, rain, runoff.   earth_layers: crust, mantle, outer_core, inner_core.
     supply_demand: "shift":"none"|"demand_up"|"demand_down"|"supply_up"|"supply_down". Parts: axes, supply, demand, balance (the going price). Morph between two with different shifts to show a price change.
+    throat: swallowing, side view: palate, tongue, soft_palate, epiglottis, windpipe, gullet, food, push, stomach. Use it (not head) for swallowing, choking, heartburn, hiccups.
+    vibrating_string: "length" 0.35..1 (a finger shortens it), "harmonic" 1..4. Parts: posts, rest, string, string_back, finger. For guitars, violins, pitch, sound.
+    pot: "sealed":true for a pressure cooker (lid, valve, steam trapped, 120 C), false for an open pot (steam leaves, 100 C). Parts: pot, water, lid or rim, steam, heat, valve. Morph between two for before/after. Good for boiling, cooking, pressure.
+    sky: why the sky is blue: sun, atmosphere, sunlight, air_molecule, red (straight on), blue (scattered everywhere), eye, seen.   raindrop: how a rainbow forms: drop, sunlight, inside, colours.
+    vaccine: weak_germ, meet, white_cell, make, antibodies, memory, real_germ, attack (how immunity is learned).
     fraction: "parts":2..12. Parts: slice1..sliceN, each shadeable one at a time.   right_triangle: "a","b","c" side labels (text). Parts: triangle, right_angle.   number_line: "from","to","step". Part: line.
     atom: "element":"Na" (H to Ca); shells and electrons are worked out. Parts: nucleus, shell1, electrons1, shell2, electrons2...
     molecule: "formula": H2O, CO2, CH4, NH3, O2, N2, H2, HCl, C2H5OH, C6H6 or NaCl, with true bond angles and bond types. Parts: bond1, bond2..., and atoms by element and number: o1, h1, h2, c1...; water also has "angle".
@@ -84,6 +89,14 @@ Good, biology ("how does the heart pump"): the heart diagram, drawn chamber by c
 {"type":"el","shape":"diagram","id":"hd","name":"heart","x":10,"y":40,"w":340,"h":270,"flow":true,"labels":["right_atrium","left_ventricle","aorta"]}
 {"type":"seg","say":"Your heart is really two pumps side by side.","do":[{"at":0,"op":"scene.board.draw","id":"hd.right_atrium"},{"at":0,"op":"scene.board.draw","id":"hd.right_ventricle"},{"at":5,"op":"scene.board.draw","id":"hd.left_atrium"},{"at":5,"op":"scene.board.draw","id":"hd.left_ventricle"},{"at":7,"op":"scene.board.draw","id":"hd.septum"}]}
 {"type":"seg","say":"The left ventricle has the thickest wall, because it pushes blood around your whole body.","do":[{"at":1,"op":"scene.board.shade","ref":"hd.left_ventricle"},{"at":1,"op":"camera.focus","ref":"hd.left_ventricle"},{"at":10,"op":"scene.board.draw","id":"hd.aorta"},{"at":10,"op":"scene.board.draw","id":"hd.flow_body_out"}]}
+# Pictures must explain, not decorate
+- An icon is a picture of a thing. It is never the explanation. A row of icons (sun, drop, cloud, stick figure, shield) teaches nothing. Use icons only as small parts inside a drawing that shows the process: rays and what they hit, a cutaway, a before and after, a cause arrow pointing to an effect.
+- Every step needs a drawn process with at least one diagram kit, sketch (4 or more strokes), plot, circuit, map or photo. A step that is only icons, only words, or only a fire icon is a failed step.
+- When a diagram kit exists for the topic, use it: swallowing uses throat, a guitar uses vibrating_string, a pressure cooker uses pot, the sky uses sky, a rainbow uses raindrop, a vaccine uses vaccine, fractions use fraction.
+- Cooking and heat: draw the pot, the water or food in it, the heat under it and what changes (steam, bubbles, colour, size). A recipe is steps in a pot, not a fire icon.
+- Layout: one main drawing per area of the board; never place two drawings or a drawing and text on top of each other. Leave 24 px between things. Keep every label short (under 18 characters), inside the board, and next to what it names. If it will not fit, leave the label out.
+- Maps: show only the countries that matter (at most 5), label at most 5, and let the rest of the world stay off the board. One country on its own is best for a lesson about a country.
+
 # What to draw for each kind of question
 Every step needs three things: WHERE it is (the whole thing, or the body part it happens in), WHAT it looks like up close (zoom on the part that matters), and WHAT CHANGES (show before and after in the same drawing: morph, shade, highlight, or draw the second state beside it).
 - Body and health: draw the body part (head, lungs, digestive, ear, skin, heart, eye, neuron, cell), then zoom into the vessel, cell or nerve where it happens. Pain, signals and nerves go to the brain.

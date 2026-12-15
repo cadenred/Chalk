@@ -26,7 +26,7 @@ export async function GET() {
     seenAt = (p?.news_seen_at as string | null) ?? null;
   }
   return json({
-    news: (data || []).map(({ to_user, image, ...n }) => ({ ...n, personal: !!to_user, photo: { url: imageFor(n.id as number, image as string | null) } })),
+    news: (data || []).map(({ to_user, image, ...n }) => ({ ...n, personal: !!to_user, photo: imageFor(image as string | null) ? { url: imageFor(image as string | null)! } : null })),
     seenAt,
   });
 }

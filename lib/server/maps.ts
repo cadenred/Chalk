@@ -115,6 +115,22 @@ function pathD(hand: Hand, pts: Pt[], closed: boolean, wob = 0.35) {
   return closed ? d + 'Z' : d;
 }
 
+/** A smooth outline through the points (curves between midpoints), for the simplified look of multi-country maps. */
+function smoothD(p: Pt[], closed: boolean) {
+  const n = p.length;
+  if (n < 3) return p.map((q, i) => `${i ? 'L' : 'M'}${r1(q[0])} ${r1(q[1])}`).join('') + (closed ? 'Z' : '');
+  const m = (a: Pt, b: Pt): Pt => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  if (closed) {
+    const s0 = m(p[n - 1], p[0]);
+    let d = `M${r1(s0[0])} ${r1(s0[1])}`;
+    for (let i = 0; i < n; i++) { const e = m(p[i], p[(i + 1) % n]); d += `Q${r1(p[i][0])} ${r1(p[i][1])} ${r1(e[0])} ${r1(e[1])}`; }
+    return d + 'Z';
+  }
+  let d = `M${r1(p[0][0])} ${r1(p[0][1])}`;
+  for (let i = 1; i < n - 1; i++) { const e = m(p[i], p[i + 1]); d += `Q${r1(p[i][0])} ${r1(p[i][1])} ${r1(e[0])} ${r1(e[1])}`; }
+  return d + `L${r1(p[n - 1][0])} ${r1(p[n - 1][1])}`;
+}
+
 /** Drop points closer than `min` board px to the previous kept point. */
 function thin(pts: Pt[], min: number) {
   if (pts.length < 3) return pts;
@@ -214,7 +230,7 @@ export async function buildMap(spec: MapSpec): Promise<{ elements: BoardEl[]; re
   const overlap = (b: { x1: number; y1: number; x2: number; y2: number }) => usedLabels.reduce((a, u) => a + Math.max(0, Math.min(b.x2, u.x2) - Math.max(b.x1, u.x1)) * Math.max(0, Math.min(b.y2, u.y2) - Math.max(b.y1, u.y1)), 0);
 
   /* countries */
-  const labelSet = new Set(strs(spec.label).map(fold));
+  const labelSet = new Set(strs(spec.label).slice(0, 8).map(fold)); // few labels read better than many
   // Labels on a big view are meant to be read after the camera zooms in on them. Work out that zoom
   // and size labels for it (k), so they read right once zoomed and never pile on top of each other.
   // The camera usually zooms on the continent those labels sit on (camera.focus "<id>.<continent>"),
@@ -260,7 +276,8 @@ export async function buildMap(spec: MapSpec): Promise<{ elements: BoardEl[]; re
     fr = { x1: fcx - half, x2: fcx + half };
   }
   const focusSet = new Set(focus.map((c) => c.iso));
-  const neighbors = spec.neighbors !== false;
+  // one country shows its neighbours faintly; a regional view shows only what was asked for, so it stays clean
+  const neighbors = single ? spec.neighbors !== false : spec.neighbors === true;
   const countryEls: BoardEl[] = [];
   const centroids = new Map<string, Pt>();
   const nCountries = W.countries.length;
@@ -276,18 +293,21 @@ export async function buildMap(spec: MapSpec): Promise<{ elements: BoardEl[]; re
       const pts = geo.map(([lo, la]) => P(lo, la));
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
       const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
-      if (bw < 1.6 && bh < 1.6) continue; // too small to see
+      // several countries on one board: no specks, no tiny islands, coarser coasts (a single country keeps full detail)
+      const small = single ? 1.6 : worldView ? 2.6 : isFocus ? 5 : 8;
+      if (bw < small && bh < small) continue;
       if (Math.max(...xs) < vx1 || Math.min(...xs) > vx2 || Math.max(...ys) < vy1 || Math.min(...ys) > vy2) continue;
       const a = ringArea(pts);
       if (a > bestA) { bestA = a; best = pts; }
       const allIn = pts.every((p) => p[0] >= vx1 && p[0] <= vx2 && p[1] >= vy1 && p[1] <= vy2);
-      if (allIn) parts.push(pathD(hand, thin(pts, minSeg), true, single ? 0.3 : 0.2));
-      else for (const l of clipLine([...pts, pts[0]], vx1, vy1, vx2, vy2)) parts.push(pathD(hand, thin(l, minSeg), false, 0.2));
+      const seg = single ? minSeg : worldView ? 1.5 : isFocus ? 2.4 : 3.6;
+      if (allIn) parts.push(single ? pathD(hand, thin(pts, minSeg), true, 0.3) : smoothD(thin(pts, seg), true));
+      else for (const l of clipLine([...pts, pts[0]], vx1, vy1, vx2, vy2)) parts.push(single ? pathD(hand, thin(l, minSeg), false, 0.2) : smoothD(thin(l, seg), false));
     }
     if (!parts.length) continue;
     const ctr = best.length ? centroid(best) : null;
     if (ctr) centroids.set(fold(c.name), ctr), c.alt.forEach((a) => centroids.set(fold(a), ctr));
-    const el: BoardEl = { type: 'path', id: cid, ref: cid, d: parts.join(' '), closed: true, dur: isFocus ? (single ? 1.4 : 0.9) : 0.7, ...(isFocus ? {} : { dashed: true }), ...(isFocus && !single && !worldView && focus.length > 1 ? {} : {}) };
+    const el: BoardEl = { type: 'path', id: cid, ref: cid, d: parts.join(' '), closed: true, dur: isFocus ? (single ? 1.4 : 0.9) : 0.7, ...(isFocus ? {} : { thin: true }) };
     if (worldView && nCountries > 0) el.dur = 0.8;
     countryEls.push(el);
     refs[cid] = c.name;
@@ -310,7 +330,7 @@ export async function buildMap(spec: MapSpec): Promise<{ elements: BoardEl[]; re
     }
   }
   // focus countries first (they're what the lesson is about), then the rest
-  countryEls.sort((a, b) => Number(!!(a as { dashed?: boolean }).dashed) - Number(!!(b as { dashed?: boolean }).dashed));
+  countryEls.sort((a, b) => Number(!!(a as { thin?: boolean }).thin) - Number(!!(b as { thin?: boolean }).thin));
   els.push(...countryEls);
 
   /* regions inside the country */

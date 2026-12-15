@@ -65,7 +65,7 @@ export function HelpSheet() {
         <div className="grab" />
         <ul className="faq how">
           <li>
-            <button aria-expanded={how} onClick={() => setHow(!how)}><span className="hand">How it works</span><Icon name={how ? 'close' : 'plus'} /></button>
+            <h3 className="hand"><button aria-expanded={how} onClick={() => setHow(!how)}><span>How it works</span><Icon name={how ? 'close' : 'plus'} /></button></h3>
             {how && (
               <ul className="guide">
                 {GUIDE.map((g) => (

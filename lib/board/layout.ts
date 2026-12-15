@@ -1,0 +1,75 @@
+/* Keeps handwritten text on the board and off other things: wraps long text, shrinks it a little,
+ * pulls it inside the edges and nudges it clear of icons, pictures and other text. Pure geometry. */
+import type { BoardEl, TextEl } from '../types';
+import { BOARD_H, BOARD_W } from '../types';
+
+export interface Box { x: number; y: number; w: number; h: number }
+const CHAR = 0.46; // Caveat is narrow: about this many em per character
+const hit = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+export const textWidth = (t: string, size: number) => t.length * size * CHAR;
+
+export function textBox(e: { x: number; y: number; text: string; size?: number; anchor?: string }): Box {
+  const size = e.size || 22, w = textWidth(e.text, size);
+  const x = e.anchor === 'middle' ? e.x - w / 2 : e.anchor === 'end' ? e.x - w : e.x;
+  return { x, y: e.y - size * 0.85, w, h: size * 1.1 };
+}
+
+/** The footprint of something drawn from a spec (icon, picture): where text must not land. */
+export function specBox(s: Record<string, unknown>): Box | null {
+  const n = (v: unknown, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
+  if (s.shape === 'icon') { const sz = n(s.size, 60); return { x: n(s.x), y: n(s.y), w: sz, h: sz }; }
+  if (s.shape === 'image' || s.shape === 'map') return { x: n(s.x, 20), y: n(s.y, 40), w: n(s.w, 320), h: n(s.h, 240) };
+  return null;
+}
+
+function wrap(text: string, size: number, maxW: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? cur + ' ' + w : w;
+    if (cur && textWidth(next, size) > maxW) { lines.push(cur); cur = w; } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [text];
+}
+
+/**
+ * Lay out one text element. `placed` holds boxes already taken in this step (text, icons, pictures); the new text's
+ * boxes are added to it. Returns the element, plus extra lines (ids "<id>__2"...) when it had to wrap.
+ */
+export function layoutText(e: TextEl, placed: Box[]): TextEl[] {
+  if (e.style === 'credit') return [e];
+  let size = e.size || 22;
+  const anchor = e.anchor || 'start';
+  const edge = 8;
+  const avail = anchor === 'end' ? e.x - edge : anchor === 'middle' ? Math.min(e.x, BOARD_W - e.x) * 2 - 2 * edge : BOARD_W - e.x - edge;
+  let lines = [e.text];
+  const w0 = textWidth(e.text, size);
+  if (w0 > avail) {
+    // shrink a little first, then wrap
+    const shrunk = Math.max(15, Math.min(size, (size * avail) / w0));
+    if (textWidth(e.text, shrunk) <= avail) size = shrunk;
+    else { size = Math.max(15, Math.min(size, 20)); lines = wrap(e.text, size, Math.max(60, avail)); }
+  }
+  let x = e.x;
+  if (anchor === 'start') x = Math.max(edge, Math.min(x, BOARD_W - edge - Math.min(avail, textWidth(lines[0], size))));
+  const lh = size * 1.15;
+  const boxesAt = (y: number) => lines.map((t, i) => textBox({ x, y: y + i * lh, text: t, size, anchor }));
+  let y = e.y;
+  const free = (yy: number) => yy - size >= 14 && yy + (lines.length - 1) * lh <= BOARD_H - 6 && !boxesAt(yy).some((b) => placed.some((p) => hit(b, p)));
+  if (!free(y)) {
+    // try just below, then just above, whatever is in the way
+    const blockers = boxesAt(y).flatMap((b) => placed.filter((p) => hit(b, p)));
+    const cands: number[] = [];
+    for (const p of blockers) { cands.push(p.y + p.h + size * 0.95); cands.push(p.y - 6 - (lines.length - 1) * lh); }
+    for (let k = 1; k <= 6; k++) cands.push(y + k * lh, y - k * lh);
+    const ok = cands.find(free);
+    if (ok != null) y = ok;
+  }
+  boxesAt(y).forEach((b) => placed.push(b));
+  return lines.map((t, i) => ({ ...e, id: i ? `${e.id}__${i + 1}` : e.id, text: t, x, y: Math.round((y + i * lh) * 10) / 10, size: Math.round(size * 10) / 10, ...(i ? { auto: [e.id], ref: e.ref } : {}) }));
+}
+
+export type { BoardEl };

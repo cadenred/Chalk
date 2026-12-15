@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { AdminShell } from '@/components/admin/AdminShell';
 import { SWEEP_TOPICS } from '@/lib/sweep-topics';
 
-interface R { ok: boolean; error?: string; title?: string; redone?: boolean; paths?: number; photos?: number; texts?: number; plain?: boolean; ms: number; svg?: string; say?: string }
+interface R { kinds?: string; imgs?: string[]; hasMath?: boolean; ok: boolean; error?: string; title?: string; redone?: boolean; paths?: number; photos?: number; texts?: number; plain?: boolean; ms: number; svg?: string; say?: string }
 
 /** Owner-only: write the first step of ~45 varied topics with the real AI and look at every board. Saves nothing, makes no speech. */
 export default function AdminSweep() {
@@ -49,7 +49,7 @@ export default function AdminSweep() {
               </div>
               <figcaption>
                 <b>{t}</b>
-                <span className="muted">{g}{r && r !== 'busy' && r.ok ? ` · ${r.paths} strokes${r.photos ? `, ${r.photos} photo` : ''}${r.redone ? ' · redrawn' : ''}${r.plain ? ' · PLAIN' : ''} · ${Math.round(r.ms / 1000)} s` : ''}</span>
+                <span className="muted">{g}{r && r !== 'busy' && r.ok ? ` · ${r.kinds || 'nothing'}${r.imgs?.length ? ` (photo of ${r.imgs.join(', ')})` : ''}${r.hasMath ? ' (+ formulas)' : ''}${r.redone ? ' · redrawn' : ''}${r.plain ? ' · PLAIN' : ''} · ${Math.round(r.ms / 1000)} s` : ''}</span>
                 {r && r !== 'busy' && r.ok && r.say ? <span className="muted">{r.say}</span> : null}
               </figcaption>
             </figure>

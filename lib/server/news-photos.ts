@@ -2,7 +2,7 @@ import 'server-only';
 import { env } from './env';
 import { admin } from './supabase';
 
-/** The built-in message pictures (Dylan's set, in public/news). Messages take turns through them. */
+/** The built-in message pictures (Dylan's set, in public/news). Messages use the one picked, or none. */
 export const BUILTIN = Array.from({ length: 17 }, (_, i) => `/news/${i + 1}.webp`);
 
 export interface NewsImage { id: number | null; url: string; builtin: boolean }
@@ -14,8 +14,8 @@ export async function newsImages(): Promise<NewsImage[]> {
   return [...BUILTIN.map((url) => ({ id: null, url, builtin: true })), ...((data || []) as { id: number; url: string }[]).map((r) => ({ id: r.id, url: r.url, builtin: false }))];
 }
 
-/** The picture a message shows: the one picked for it, or the next built-in one in turn. */
-export const imageFor = (id: number, image: string | null | undefined) => image || BUILTIN[id % BUILTIN.length];
+/** The picture a message shows: the one picked for it, or none. */
+export const imageFor = (image: string | null | undefined) => image || null;
 
 /** Only our own pictures: the built-in set or this project's storage folder. */
 export function ownImage(url: string) {

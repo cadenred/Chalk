@@ -7,6 +7,7 @@ import { createHash } from 'crypto';
 import type { BoardEl, Cmd, Line, Outline, Seg, Step } from '../types';
 import { BOARD_H, BOARD_W } from '../types';
 import { shapeToElements, type ShapeSpec } from '../board/shapes';
+import { layoutText, specBox, type Box } from '../board/layout';
 import { layoutCircuit } from '../circuit/layout';
 import { simulate } from '../circuit/sim';
 import { JsonObjects, streamWithTools, type ToolDef } from './ai';
@@ -125,10 +126,17 @@ class Ordered {
   done() { return this.chain; }
 }
 
-export interface GenResult { step: Step; outline: Outline | null; redone?: boolean }
+export interface GenResult { step: Step; outline: Outline | null; redone?: boolean; kinds?: Record<string, number> }
 
 /** Shapes that actually draw the thing. A fresh step with none of these is only boxes, arrows and words. */
-const RICH = new Set(['diagram', 'icon', 'sketch', 'image', 'map', 'circuit', 'plot', 'bars', 'timeline', 'math', 'polygon', 'curve', 'ellipse']);
+const RICH = new Set(['diagram', 'image', 'map', 'circuit', 'plot', 'bars', 'timeline']);
+/** Does this fresh step really draw something? Icons alone, boxes, arrows and words don't count; a hand sketch needs a few strokes; worked maths lines count. */
+export function drawsSomething(kinds: Record<string, number>, sketchStrokes: number) {
+  if ([...RICH].some((k) => (kinds[k] || 0) > 0)) return true;
+  if ((kinds.sketch || 0) > 0 && sketchStrokes >= 3) return true;
+  if ((kinds.math || 0) >= 2) return true;
+  return false;
+}
 
 const REDRAW_NUDGE = `Your last try at this step drew only boxes, arrows and words, which teaches nothing. Start it again and draw the real thing: a diagram kit (heart, head, vessel, lungs, digestive, ear, skin, plant, cell, states_of_matter, supply_demand, water_cycle, earth_layers, fraction, right_triangle, number_line, lens, lever, wave, atom, molecule...), icons arranged into a scene, a sketch of the object, a real photo, a map, a plot or a timeline. Show where it is, then zoom in on the part that changes. Do not output a plain rectangle with a name in it.`;
 
@@ -142,7 +150,10 @@ export async function generateStep(lesson: LessonRow, idx: number, emit: (l: Lin
 
 async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) => void, signal: AbortSignal | undefined, nudge: string, judge: boolean): Promise<GenResult | { redo: true; outline: Outline | null }> {
   // Until we know the step draws something real, hold back its board and speech (not the outline or stage lines).
-  let hold = judge, dead = false, rich = false, redo = false;
+  let hold = judge, dead = false, redo = false;
+  const kinds: Record<string, number> = {};
+  let sketchStrokes = 0;
+  const rich = () => drawsSomething(kinds, sketchStrokes);
   const buf: Line[] = [];
   const emit = (l: Line) => {
     if (dead) return;
@@ -199,7 +210,8 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
         if (!spec.id || ids.has(spec.id)) spec.id = `${spec.id || 'e'}_${idx}_${ids.size}`;
         ids.add(spec.id);
         if (spec.ref) refSet.add(String(spec.ref));
-        if (RICH.has(spec.type)) rich = true;
+        kinds[spec.type] = (kinds[spec.type] || 0) + 1;
+        if (spec.type === 'sketch') sketchStrokes += Array.isArray(spec.paths) ? spec.paths.length : 0;
         if (spec.type === 'circuit' || spec.type === 'image' || spec.type === 'map') emit({ type: 'stage', stage: spec.type });
         q.push(resolveShape(spec, step));
         return;
@@ -217,7 +229,7 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
         });
         if (hold) {
           // Judge once the first segment shows what the step points at.
-          if (rich || !step.clear) release();
+          if (rich() || !step.clear) release();
           else {
             const named = seg.do.map((c) => c.id || c.ref).filter((t): t is string => !!t);
             const known = (t: string) => ids.has(t) || refSet.has(t) || [...ids].some((i) => t.startsWith(i + '.'));
@@ -288,6 +300,8 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
   }
   if (redo) return { redo: true, outline };
   splitter.flush();
+  // never saw anything real drawn (an empty board, or only icons and boxes): write it again instead of sending it
+  if (hold && step.clear && !rich() && !failed) { dead = true; buf.length = 0; return { redo: true, outline }; }
   release();
   console.log(`[chalk] timing step ${idx} model-done=${Date.now() - tStart}ms`);
   await q.done();
@@ -297,7 +311,7 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
   if (!step.segs.length) throw new GenError('The lesson step came back empty.', 'empty');
   if (!outline) throw new GenError('The lesson outline was missing.', 'empty');
   // a step line is optional for the model; make sure the client has the metadata
-  return { step, outline };
+  return { step, outline, kinds };
 }
 
 export class GenError extends Error {
@@ -309,8 +323,12 @@ function isChapterEnd(ol: Outline, idx: number) {
   return !m[idx + 1] || m[idx + 1].chapter !== m[idx]?.chapter;
 }
 
+const taken = new WeakMap<Step, Box[]>();
+
 async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
   const out: Line[] = [];
+  const placed = taken.get(step) ?? (taken.set(step, []), taken.get(step)!);
+  const sb = specBox(spec as unknown as Record<string, unknown>);
   const add = (els: BoardEl[]) => { for (const e of els) { step.elements.push(e); out.push({ type: 'el', el: e }); } };
   const num = (v: unknown, d: number) => (typeof v === 'number' && isFinite(v) ? v : d);
   if (spec.type === 'circuit') {
@@ -326,6 +344,7 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
     return out;
   }
   if (spec.type === 'image') {
+    if (sb) placed.push(sb);
     const parts = (Array.isArray(spec.parts) ? spec.parts : []).map((p) => {
       const o = p as Record<string, unknown>;
       return { id: String(o.id ?? ''), label: String(o.label ?? ''), ...(env.fakeAi && Array.isArray(o.box) ? { box: (o.box as unknown[]).map(Number) } : {}) };
@@ -350,6 +369,7 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
     return out;
   }
   if (spec.type === 'map') {
+    if (sb) placed.push(sb);
     try {
       const m = await buildMap(spec);
       add(m.elements);
@@ -360,8 +380,11 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
     }
     return out;
   }
-  const els = shapeToElements(spec);
+  let els = shapeToElements(spec);
+  // keep text on the board and clear of icons, pictures and other text
+  if (els) els = els.flatMap((e) => (e.type === 'text' && !e.auto ? layoutText(e, placed) : [e]));
   if (els) add(els);
+  if (sb) placed.push(sb); // later text keeps clear of it
   return out;
 }
 

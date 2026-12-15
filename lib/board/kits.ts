@@ -230,6 +230,109 @@ function numberLine(o: O): Diagram {
   return { w: 320, h: 64, parts: [{ name: 'line', label: 'number line', at: [160, 30], d, text }] };
 }
 
+
+/* ---------- more everyday and science drawings ---------- */
+const spikes = (cx: number, cy: number, r: number, n: number, l = 7) => { let d = ''; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; d += `M${f(cx + Math.cos(a) * r)} ${f(cy + Math.sin(a) * r)} L${f(cx + Math.cos(a) * (r + l))} ${f(cy + Math.sin(a) * (r + l))} `; } return d.trim(); };
+const yShape = (x: number, y: number, s = 1) => `M${f(x)} ${f(y)} L${f(x)} ${f(y - 12 * s)} M${f(x)} ${f(y - 12 * s)} L${f(x - 7 * s)} ${f(y - 22 * s)} M${f(x)} ${f(y - 12 * s)} L${f(x + 7 * s)} ${f(y - 22 * s)}`;
+
+function throat(): Diagram {
+  return {
+    w: 240, h: 350,
+    parts: [
+      { name: 'palate', label: 'roof of the mouth', at: [70, 52], d: 'M20 60 Q70 40 120 70' },
+      { name: 'tongue', label: 'tongue', at: [70, 104], d: 'M20 92 Q70 114 126 96' },
+      { name: 'soft_palate', label: 'soft palate', thin: true, at: [128, 80], d: 'M120 70 Q146 80 146 104' },
+      { name: 'epiglottis', label: 'epiglottis', accent: true, at: [128, 104], d: 'M120 102 q16 -18 28 2' },
+      { name: 'windpipe', label: 'windpipe', at: [122, 190], d: 'M122 112 L122 250 M142 112 L142 250' },
+      { name: 'gullet', label: 'gullet', at: [168, 170], d: 'M146 106 L146 226 Q148 250 172 262 M168 106 L168 222 Q170 236 190 246' },
+      { name: 'food', label: 'food ball', at: [157, 150], d: circ(157, 150, 9) },
+      { name: 'push', label: 'squeeze', thin: true, d: arrow([200, 120], [200, 200]) },
+      { name: 'stomach', label: 'stomach', closed: true, at: [190, 310], d: 'M172 262 C140 272 132 312 172 332 C212 348 252 322 242 292 C238 272 212 268 192 252' },
+    ],
+  };
+}
+
+function vibratingString(o: O): Diagram {
+  const harmonic = Math.max(1, Math.min(4, Math.round(n(o.harmonic, 1))));
+  const length = Math.max(0.35, Math.min(1, n(o.length, 1)));
+  const x0 = 10 + 280 * (1 - length), W = 290 - x0, amp = 28 * (harmonic > 2 ? 0.7 : 1);
+  let wave = '', back = '';
+  for (let i = 0; i <= 48; i++) { const t = i / 48, x = x0 + W * t, dy = Math.sin(Math.PI * harmonic * t) * amp; wave += `${i ? 'L' : 'M'}${f(x)} ${f(70 - dy)} `; back += `${i ? 'L' : 'M'}${f(x)} ${f(70 + dy)} `; }
+  return {
+    w: 300, h: 150,
+    parts: [
+      { name: 'posts', label: 'fixed ends', at: [10, 40], d: 'M10 30 V110 M290 30 V110' },
+      { name: 'rest', label: 'string at rest', dashed: true, d: `M${f(x0)} 70 H290` },
+      { name: 'string', label: 'string', at: [x0 + W / (2 * harmonic), 70 - amp], d: wave.trim(), text: [{ x: 150, y: 140, t: length < 0.8 ? 'shorter string: faster shaking, higher note' : harmonic > 1 ? `${harmonic} loops: higher note` : 'long string: slow shaking, low note', anchor: 'middle', size: 16 }] },
+      { name: 'string_back', label: 'swing', thin: true, d: back.trim() },
+      ...(length < 1 ? [{ name: 'finger', label: 'finger', at: [x0, 70] as Pt, d: circ(x0, 70, 6) }] : []),
+    ],
+  };
+}
+
+function pot(o: O): Diagram {
+  const sealed = o.sealed === true || String(o.state ?? '') === 'sealed' || o.kind === 'pressure';
+  const flame = (x: number) => `M${x} 236 q-9 -10 0 -24 q3 8 8 8 q6 -8 -1 -16 q16 12 7 32Z`;
+  const arrows = sealed
+    ? arrow([80, 136], [80, 104]) + ' ' + arrow([130, 136], [130, 100]) + ' ' + arrow([180, 136], [180, 104])
+    : arrow([80, 78], [80, 34]) + ' ' + arrow([130, 78], [130, 24]) + ' ' + arrow([180, 78], [180, 34]);
+  const parts: Diagram['parts'] = [
+    { name: 'pot', label: sealed ? 'cooker' : 'pot', at: [44, 150], d: 'M40 90 V190 Q40 206 56 206 H204 Q220 206 220 190 V90', text: [{ x: 130, y: 188, t: sealed ? '120 C' : '100 C', size: 22, anchor: 'middle' }] },
+    { name: 'water', label: 'water', thin: true, at: [60, 152], d: 'M44 150 q14 -8 28 0 t28 0 t28 0 t28 0 t28 0 t28 0' },
+    sealed
+      ? { name: 'lid', label: 'lid', at: [214, 76], d: 'M30 90 H230 Q230 72 214 70 H46 Q30 72 30 90Z', closed: true }
+      : { name: 'rim', label: 'no lid', thin: true, d: 'M30 90 H230' },
+    { name: 'steam', label: sealed ? 'steam stays' : 'steam leaves', thin: true, at: [130, sealed ? 118 : 50], d: arrows },
+    { name: 'heat', label: 'heat', at: [130, 226], d: flame(90) + ' ' + flame(130) + ' ' + flame(170) },
+  ];
+  if (sealed) parts.push({ name: 'valve', label: 'valve', at: [130, 50], d: 'M130 70 V56 M122 56 H138 ' + circ(130, 48, 6) });
+  return { w: 260, h: 250, parts };
+}
+
+function sky(): Diagram {
+  return {
+    w: 300, h: 250,
+    parts: [
+      { name: 'sun', label: 'sun', at: [40, 34], d: circ(40, 34, 15) + ' ' + spikes(40, 34, 20, 8, 8) },
+      { name: 'atmosphere', label: 'the air', dashed: true, at: [20, 104], d: 'M0 100 Q150 80 300 100 M0 200 Q150 180 300 200' },
+      { name: 'sunlight', label: 'sunlight', at: [100, 90], d: arrow([62, 52], [146, 126]) },
+      { name: 'air_molecule', label: 'air molecule', at: [150, 130], d: circ(150, 130, 5) },
+      { name: 'red', label: 'red', thin: true, at: [210, 178], d: arrow([156, 136], [250, 216]) },
+      { name: 'blue', label: 'blue', accent: true, at: [110, 190], d: arrow([146, 134], [98, 200]) + ' ' + arrow([152, 124], [222, 92]) + ' ' + arrow([156, 130], [214, 152]) + ' ' + arrow([146, 124], [118, 70]) },
+      { name: 'eye', label: 'your eye', at: [272, 216], d: 'M248 218 q22 -22 44 0 q-22 22 -44 0Z ' + circ(270, 218, 5) },
+      { name: 'seen', label: 'blue seen', dashed: true, thin: true, d: 'M222 92 L266 208 M214 152 L268 212' },
+    ],
+  };
+}
+
+function raindrop(): Diagram {
+  return {
+    w: 290, h: 250,
+    parts: [
+      { name: 'drop', label: 'raindrop', closed: true, at: [150, 70], d: circ(150, 120, 56) },
+      { name: 'sunlight', label: 'sunlight', at: [50, 76], d: arrow([8, 64], [102, 90]) },
+      { name: 'inside', label: 'path inside', thin: true, at: [196, 144], d: 'M104 88 L198 148 L108 158' },
+      { name: 'colours', label: 'colours', accent: true, at: [60, 190], d: arrow([108, 158], [24, 186]) + ' ' + arrow([108, 158], [34, 208]) + ' ' + arrow([108, 158], [48, 228]), text: [{ x: 8, y: 180, t: 'red', size: 15 }, { x: 8, y: 244, t: 'violet', size: 15 }] },
+    ],
+  };
+}
+
+function vaccine(): Diagram {
+  return {
+    w: 300, h: 270,
+    parts: [
+      { name: 'weak_germ', label: 'weak germ', at: [50, 70], d: circ(50, 70, 16) + ' ' + spikes(50, 70, 16, 8, 6), dashed: true },
+      { name: 'meet', label: 'meets', thin: true, d: arrow([82, 70], [124, 70]) },
+      { name: 'white_cell', label: 'white blood cell', closed: true, at: [170, 38], d: circ(170, 70, 34) + ' ' + circ(170, 70, 12) },
+      { name: 'make', label: 'learns', thin: true, d: arrow([208, 70], [244, 70]) },
+      { name: 'antibodies', label: 'antibodies', at: [268, 56], d: yShape(266, 64) + ' ' + yShape(284, 88) + ' ' + yShape(262, 98) },
+      { name: 'memory', label: 'remembers', thin: true, dashed: true, at: [170, 120], d: 'M170 108 Q170 130 170 134' },
+      { name: 'real_germ', label: 'real germ', at: [90, 200], d: circ(90, 200, 20) + ' ' + spikes(90, 200, 20, 10, 7) },
+      { name: 'attack', label: 'attack', accent: true, at: [150, 190], d: yShape(130, 190) + ' ' + yShape(150, 218, 1) + ' ' + yShape(124, 226, 1) + ' ' + yShape(140, 164, 1) },
+    ],
+  };
+}
+
 export const KITS: Record<string, (o: O) => Diagram> = {
   head: head, head_side: head, mouth: head,
   vessel: vessel, blood_vessel: vessel, artery: vessel,
@@ -240,5 +343,10 @@ export const KITS: Record<string, (o: O) => Diagram> = {
   states_of_matter: states, solid_liquid_gas: states,
   supply_demand: supplyDemand, market: supplyDemand,
   water_cycle: waterCycle, earth_layers: earthLayers, earth_interior: earthLayers,
+  throat: throat, swallowing: throat, oesophagus: throat,
+  vibrating_string: vibratingString, string: vibratingString, guitar_string: vibratingString,
+  pot: pot, pressure_cooker: pot, cooking_pot: pot,
+  sky: sky, sky_blue: sky, scattering: sky, raindrop: raindrop, rainbow: raindrop,
+  vaccine: vaccine, immunity: vaccine,
   fraction: fraction, pie: fraction, right_triangle: rightTriangle, pythagoras: rightTriangle, number_line: numberLine,
 };

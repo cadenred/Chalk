@@ -659,7 +659,8 @@ html.kb .player { bottom: var(--kb, 0px); } /* lesson cards with a text box (rat
 .faq.how { margin-bottom: 8px; }
 .faq.how .guide { padding: 0 16px 10px; }
 .faq.how .guide li { background: none; border-radius: 0; margin-top: 0; }
-.faq.how > li > button .hand { font-size: 30px; font-weight: 700; line-height: 1.1; }
+.sheet.help .faq.how h3.hand { margin: 0; }
+.faq.how h3.hand button { font: inherit; letter-spacing: inherit; }
 
 /* Admin sweep */
 .sweep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; padding: 0 16px 40px; }
@@ -701,3 +702,9 @@ html[data-theme="light"] .btn:active:not(:disabled), html[data-theme="light"] .r
 @media (prefers-reduced-motion: reduce) { .btn:active, .round:active { transform: none; } }
 .who span.av.ic { display: grid; place-items: center; }
 .who span.av.ic svg { display: block; }
+
+/* Admin Messages: live preview and crop */
+.sheet-sim { background: var(--surface); border-radius: 30px; padding: 10px 20px 20px; max-width: 380px; width: 100%; box-sizing: border-box; margin: 8px auto 12px; }
+.sheet-sim .news-ph { max-height: none; }
+.crop { max-width: 380px; margin: 0 auto 8px; }
+.crop-frame { touch-action: none; cursor: grab; max-height: none; }
