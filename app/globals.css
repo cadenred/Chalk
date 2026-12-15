@@ -733,3 +733,7 @@ html[data-theme="light"] .btn:active:not(:disabled), html[data-theme="light"] .r
 .stopsq { width: 16px; height: 16px; border-radius: 4px; background: currentColor; display: block; }
 .ask.mic { padding: 8px; }
 .ask.mic .micbar { width: 100%; }
+
+.sheet .say { font-size: 18px; line-height: 1.4; margin: 6px 4px 4px; }
+.asidebar.only { background: none; padding: 0; justify-content: flex-end; }
+.asidebar.only button { background: var(--soft); }

@@ -108,3 +108,38 @@ export function ConfirmCostSheet({ onGo, onClose, busy }: { onGo: () => void; on
     </>
   );
 }
+
+/** They want the lesson to go somewhere it doesn't: say so in Chalk's words and let them choose. */
+export function DirectionCard({ say, note, busy, onGo, onClose }: { say: string; note: string; busy: boolean; onGo: () => void; onClose: () => void }) {
+  return (
+    <>
+      <div className="scrim" onClick={() => !busy && onClose()} />
+      <div className="sheet" role="dialog" aria-label="Change direction">
+        <div className="grab" />
+        <p className="say">{say}</p>
+        {note && <p className="muted">{note}</p>}
+        <div className="row">
+          <button className="btn" disabled={busy} onClick={onClose}>Keep going</button>
+          <button className="btn pri" disabled={busy} onClick={onGo}>{busy ? 'One moment…' : 'Change direction'}</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** A different subject altogether: offer a new lesson. */
+export function TopicCard({ say, onGo, onClose }: { say: string; onGo: () => void; onClose: () => void }) {
+  return (
+    <>
+      <div className="scrim" onClick={onClose} />
+      <div className="sheet" role="dialog" aria-label="New lesson">
+        <div className="grab" />
+        <p className="say">{say}</p>
+        <div className="row">
+          <button className="btn" onClick={onClose}>Keep going</button>
+          <button className="btn pri" onClick={onGo}>Start new lesson</button>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -20,7 +20,7 @@ import { googleSignIn } from '@/lib/client/signin';
 import { GoogleG } from './GoogleG';
 import { AgreeLine } from './LegalPage';
 import { FailAsk, RatePanel, ReportSheet } from './Feedback';
-import { PLAIN_Q_RE, ChooseSheet, ConfirmCostSheet, ContinueSheet, CORRECTION_RE, DIRECTION_RE, DirectionSheet, NewTopicSheet } from './Steer';
+import { ChooseSheet, ConfirmCostSheet, ContinueSheet, DirectionCard, DirectionSheet, NewTopicSheet, TopicCard } from './Steer';
 import { MicBar } from './MicBar';
 import { Tracker, type TrackKind } from '@/lib/client/track';
 
@@ -113,7 +113,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   const T = (k: TrackKind) => trk.current?.push(k, stepRef.current);
   const [rate, setRate] = useState(false);
   const [report, setReport] = useState(false);
-  const [steerUi, setSteerUi] = useState<null | 'direction' | 'continue' | { newTopic: string } | { choose: string } | { confirm: string; mode: 'auto' | 'redirect' | 'continue' }>(null);
+  const [steerUi, setSteerUi] = useState<null | 'direction' | 'continue' | { newTopic: string } | { choose: string } | { confirm: string; mode: 'auto' | 'redirect' | 'continue' } | { dir: { text: string; say: string; note: string } } | { topic: { say: string; topic: string } }>(null);
   const [steering, setSteering] = useState(false);
 
   /* load lesson metadata */
@@ -200,11 +200,24 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       toast('Couldn\u2019t reach Chalk. Try again.');
     } finally { setSteering(false); }
   };
-  /** A plain question goes straight to the side answer. Anything else could be a change of plan, so the direction check decides first. */
-  const askOrSteer = (text: string) => {
-    if (config?.mode === 'full' && (DIRECTION_RE.test(text) || CORRECTION_RE.test(text) || !PLAIN_Q_RE.test(text))) { steer(text, 'auto'); return; }
-    T('ask');
-    P()?.ask(text);
+  /** Typed or spoken ask: the small model decides what they meant before anything is answered or changed. */
+  const askOrSteer = async (text: string) => {
+    const p = P();
+    if (!p) return;
+    if (config?.mode !== 'full' || (typeof navigator !== 'undefined' && !navigator.onLine)) { T('ask'); p.ask(text); return; }
+    try {
+      const r = await fetchT(`/api/lessons/${encodeURIComponent(meta?.id || id)}/triage`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, step: Math.max(0, stepRef.current) }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { if (r.status === 401 || r.status === 400 || r.status === 429) { toast(j.error || 'Try again in a moment.'); p.releaseHold(true); return; } setSteerUi({ choose: text }); return; }
+      if (j.intent === 'question') { T('ask'); p.ask(text); return; }
+      if (j.intent === 'direction') {
+        const note = j.cost ? (j.copy ? 'This lesson is shared, so you\u2019d get your own copy. It uses one of today\u2019s lessons.' : 'It uses one of today\u2019s lessons.') : j.copy ? 'You\u2019d get your own copy. The original stays as it is.' : '';
+        setSteerUi({ dir: { text, say: String(j.say || ''), note } });
+        return;
+      }
+      if (j.intent === 'new_topic') { setSteerUi({ topic: { say: String(j.say || ''), topic: String(j.topic || text) } }); return; }
+      setSteerUi({ choose: text });
+    } catch { setSteerUi({ choose: text }); }
   };
 
   /* quiet signals: steps reached, the end, failures */
@@ -590,7 +603,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
         )}
       </div>
       {v?.asideLabel && (
-        <div className="asidebar"><span>{v.asideLabel}</span><button onClick={typeQ}>Ask</button><button onClick={() => P()?.skipAside()}>Back to lesson</button></div>
+        <div className={'asidebar' + (v.asideLabel.startsWith('\u201c') ? ' only' : '')}>{!v.asideLabel.startsWith('\u201c') && <span>{v.asideLabel}</span>}<button onClick={() => P()?.skipAside()}>Back to lesson</button></div>
       )}
       <div className={'cap' + (v?.captionAside ? ' aside' : '')} aria-live="polite">{v?.caption}</div>
       <div className="status">
@@ -636,6 +649,8 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       {steerUi === 'continue' && <ContinueSheet busy={steering} onClose={() => setSteerUi(null)} onPick={(t) => steer(t, 'continue')} />}
       {steerUi && typeof steerUi === 'object' && 'choose' in steerUi && <ChooseSheet text={steerUi.choose} busy={steering} onClose={() => { setSteerUi(null); P()?.releaseHold(false); }} onAnswer={() => { const t = steerUi.choose; setSteerUi(null); T('ask'); P()?.ask(t); }} onChange={() => steer(steerUi.choose, 'redirect')} />}
       {steerUi && typeof steerUi === 'object' && 'confirm' in steerUi && <ConfirmCostSheet busy={steering} onClose={() => { setSteerUi(null); P()?.releaseHold(false); }} onGo={() => steer(steerUi.confirm, steerUi.mode === 'auto' ? 'redirect' : steerUi.mode, true)} />}
+      {steerUi && typeof steerUi === 'object' && 'dir' in steerUi && <DirectionCard say={steerUi.dir.say} note={steerUi.dir.note} busy={steering} onClose={() => { setSteerUi(null); P()?.releaseHold(true); }} onGo={() => steer(steerUi.dir.text, 'redirect', true)} />}
+      {steerUi && typeof steerUi === 'object' && 'topic' in steerUi && <TopicCard say={steerUi.topic.say} onClose={() => { setSteerUi(null); P()?.releaseHold(true); }} onGo={() => router.push(`/?go=1&q=${encodeURIComponent(steerUi.topic.topic)}`)} />}
       {steerUi && typeof steerUi === 'object' && 'newTopic' in steerUi && <NewTopicSheet text={steerUi.newTopic} onClose={() => setSteerUi(null)} onNew={() => router.push(`/?q=${encodeURIComponent(steerUi.newTopic)}`)} />}
       {report && meta && <ReportSheet lesson={meta.id} step={v?.step ?? null} onClose={() => setReport(false)} />}
       <OutlineSheet open={outlineOpen} rows={v?.rows || []} onClose={() => setOutlineOpen(false)}
