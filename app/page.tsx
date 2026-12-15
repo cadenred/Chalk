@@ -28,6 +28,7 @@ function Home() {
   const [q, setQ] = useState(sp.get('q') || '');
   const [hit, setHit] = useState<Hit | null>(null);
   const [listening, setListening] = useState(false);
+  const [pvMic, setPvMic] = useState(false); // owner preview of the listening bar
   const [sheet, setSheet] = useState<{ text: string; clarify?: Clarify; guest?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [signIn, setSignIn] = useState<string | null>(null); // the question waiting for sign-in
@@ -224,6 +225,7 @@ function Home() {
     if (!me?.unlimited) return;
     const pv = sp.get('pv');
     if (pv === 'signin' || pv === 'guestfail') { setSignWhy(pv === 'guestfail' ? 'This phone has already had its free lesson today.' : null); setSignIn('How does a transistor work?'); }
+    if (pv === 'mic') setPvMic(true);
     if (pv === 'cap') toast(`You've made ${config?.fairUseDay ?? 10} lessons today. More tomorrow, and the library is always free.`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [me?.unlimited]);
@@ -264,9 +266,9 @@ function Home() {
       )}
       <div className="center">
         <div className="mark">chalk</div>
-        <form className={'ask' + (listening ? ' mic' : '')} onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-          {listening ? (
-            <MicBar level={() => lis.current?.level() ?? 0} onStop={mic} onCancel={() => { lis.current?.cancel(); lis.current = null; setListening(false); setQ(''); }} />
+        <form className={'ask' + (listening || pvMic ? ' mic' : '')} onSubmit={(e) => { e.preventDefault(); ask(q); }}>
+          {listening || pvMic ? (
+            <MicBar level={() => (pvMic ? Math.abs(Math.sin(Date.now() / 260)) * (0.3 + Math.random() * 0.6) : lis.current?.level() ?? 0)} onStop={pvMic ? () => setPvMic(false) : mic} onCancel={() => { if (pvMic) { setPvMic(false); return; } lis.current?.cancel(); lis.current = null; setListening(false); setQ(''); }} />
           ) : (
             <>
               <textarea

@@ -14,7 +14,11 @@ const NETS = [{ id: 'mtn', label: 'MTN MoMo' }, { id: 'telecel', label: 'Telecel
 function Credits() {
   const { config, me, refreshMe } = useApp();
   const router = useRouter();
-  const wall = useSearchParams().get('wall') === '1';
+  const sp = useSearchParams();
+  const wall = sp.get('wall') === '1';
+  // owner previews: ?pv=plans shows Plans the way a free user sees it, ?pv=pay opens the Pay screen (nothing is charged)
+  const pv = me?.unlimited ? sp.get('pv') : null;
+  const asOwner = (!!me?.unlimited && !pv) || !!me?.local;
   const [planId, setPlanId] = useState<string | null>(null);
   const [net, setNet] = useState(NETS[0]);
   const [phone, setPhone] = useState('');
@@ -59,6 +63,7 @@ function Credits() {
 
   async function pay() {
     if (!p) return;
+    if (pv) { setStatus({ text: 'Preview only. Nothing is charged.' }); return; }
     if (!config?.payments) { setStatus({ text: "Payments aren't set up yet." }); return; }
     if (!me?.signedIn) { router.push('/login?next=/credits'); return; }
     if (phone.replace(/\D/g, '').length < 9) { setStatus({ text: 'Enter the MoMo number that will approve the payment.' }); return; }
@@ -101,7 +106,8 @@ function Credits() {
   };
   const closePay = () => { setBusy(false); setPaying(false); setOtpRef(null); setStatus(null); };
 
-  if (paying && p && !me?.unlimited && !me?.local) {
+  useEffect(() => { if (pv === 'pay' && p && !paying) setPaying(true); }, [pv, p, paying]);
+  if (paying && p && !asOwner) {
     const len = p.kind === 'pack' ? `${p.lessons} lesson${p.lessons === 1 ? '' : 's'}` : lengthText(p);
     const paid = !!status && !busy && !otpRef && /^Paid\./.test(status.text);
     return (
@@ -150,9 +156,9 @@ function Credits() {
         <h4>{me?.pass ? 'Your pass' : 'Your balance'}</h4>
         <div className="bal">{me ? bal : '…'}</div>
       </div>
-      <h2 className="sec">{me?.unlimited || me?.local ? 'Plans' : me?.pass ? 'Add more time' : 'Pick a plan'}</h2>
-      <Plans plans={plans} cap={cap} onUpgrade={me?.unlimited || me?.local ? undefined : upgrade} />
-      {!me?.unlimited && !me?.local && <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 16 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>}
+      <h2 className="sec">{asOwner ? 'Plans' : me?.pass ? 'Add more time' : 'Pick a plan'}</h2>
+      <Plans plans={plans} cap={cap} onUpgrade={asOwner ? undefined : upgrade} />
+      {!asOwner && <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 16 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>}
     </main>
   );
 }

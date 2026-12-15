@@ -55,6 +55,7 @@ function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
 
 /** The cards the owner can preview from Admin → Previews, shown over the demo lesson. */
 function PREVIEW_CARDS(pv: string, free: number): Card | null {
+  const last = pv === 'recap_last';
   switch (pv) {
     case 'busy': return { kind: 'error', step: 2, code: 'busy', message: 'Chalk is very busy right now. Please try again in a little while.' };
     case 'busy_upgrade': return { kind: 'error', step: 2, code: 'busy_upgrade', message: 'Chalk is busy right now. Pass holders get priority, so their lessons keep going.' };
@@ -64,7 +65,8 @@ function PREVIEW_CARDS(pv: string, free: number): Card | null {
     case 'start_error': return { kind: 'error', code: '500', message: 'Could not start that lesson.' };
     case 'askfail': return { kind: 'askfail', question: 'Why does the current stay the same?', message: 'Couldn\u2019t reach Chalk. Check your connection and try again.', code: 'net' };
     case 'unfinished': return { kind: 'unfinished', message: 'Unfinished: 4 of 7 steps', step: 4 };
-    case 'end': case 'end_guest': case 'rate': return { kind: 'end', live: true };
+    case 'end': case 'end_guest': case 'end_copy': case 'rate': return { kind: 'end', live: true };
+    case 'recap': case 'recap_last': return { kind: 'recap', chapter: 1, title: 'How voltage divides', items: ['Resistors in series share the voltage', 'The bigger resistor gets the bigger share', 'V = I \u00d7 R holds at every step'], cur: -1, last };
     case 'break': return { kind: 'break', long: false };
     default: return null;
   }
@@ -167,9 +169,29 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
 
   const P = () => playerRef.current;
 
+  // Owner previews of the steering sheets, the overlay, the toast and the mic bar (Admin → Previews). Nothing here changes anything.
+  const [pvMic, setPvMic] = useState(false);
+  useEffect(() => {
+    if (!pv) return;
+    const said = 'okay so I actually want to know how to make money';
+    const sheets: Record<string, unknown> = {
+      dir: { dir: { text: said, say: "Ah, you want to know how to actually make the money. This lesson doesn't go that way. Want to change direction?", note: '' } },
+      dir_copy: { dir: { text: said, say: "Ah, you want to know how to actually make the money. This lesson doesn't go that way. Want to change direction?", note: 'This lesson is shared, so you\u2019d get your own copy. It uses one of today\u2019s lessons.' } },
+      topic: { topic: { say: 'That sounds like a whole new lesson. Want to start a new lesson on bananas?', topic: 'bananas' } },
+      choose: { choose: said },
+      confirm: { confirm: said, mode: 'redirect' },
+    };
+    if (sheets[pv]) setSteerUi(sheets[pv] as never);
+    if (pv === 'changing') setSteering(true);
+    if (pv === 'mic') setPvMic(true);
+    if (pv === 'toast') toast('Got it. Changing direction\u2026');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pv]);
+
   /** Keep going after the end, or teach the rest differently. "auto" first checks it isn't just a question. */
   const steer = async (text: string, mode: 'auto' | 'redirect' | 'continue', confirm = false) => {
     const p = P();
+    if (pv) { toast('Preview only. Nothing changes.'); setSteerUi(null); setSteering(false); return; }
     if (!meta || !p) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) { toast('You\u2019re offline. Connect to change direction.'); if (mode === 'auto') p.ask(text); return; }
     setSteering(true);
@@ -317,7 +339,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
     setListen(null);
     P()?.releaseHold(true);
   }, []);
-  const recording = !!listen && !listen.typed && listen.label.startsWith('Listening');
+  const recording = pvMic || (!!listen && !listen.typed && listen.label.startsWith('Listening'));
 
   /** Keyboard button: pause and type a question instead of speaking it. */
   const typeQ = useCallback(() => {
@@ -451,6 +473,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   }
 
   const v = view;
+  const aLabel = pv === 'aside' ? '\u201cHow do I actually earn a billion?\u201d' : v?.asideLabel || '';
   const pvCard = pv ? PREVIEW_CARDS(pv, config?.signupFree ?? 2) : null;
   const card = pvCard ?? v?.card;
   const ns = needStart && !pvCard;
@@ -532,7 +555,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
               {!ns && card?.kind === 'end' && (
                 <>
                   <h3>That&rsquo;s the lesson</h3>
-                  {card.live && <p>{meta?.hidden ? (meta.hiddenReason === 'personal' ? 'Saved to My lessons.' : 'This topic stays private, so it isn\u2019t added to the public library.') : 'Your lesson is saved to the library.'}</p>}
+                  {card.live && <p>{meta?.hidden || pv === 'end_copy' ? (pv === 'end_copy' || meta?.hiddenReason === 'personal' ? 'Saved to My lessons.' : 'This topic stays private, so it isn\u2019t added to the public library.') : 'Your lesson is saved to the library.'}</p>}
                   {me?.guest || pv === 'end_guest' ? (
                     <>
                       <p>Sign in to keep this lesson and get {perDayText} every day.</p>
@@ -602,8 +625,8 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
           </div>
         )}
       </div>
-      {v?.asideLabel && (
-        <div className={'asidebar' + (v.asideLabel.startsWith('\u201c') ? ' only' : '')}>{!v.asideLabel.startsWith('\u201c') && <span>{v.asideLabel}</span>}<button onClick={() => P()?.skipAside()}>Back to lesson</button></div>
+      {(v?.asideLabel || pv === 'aside') && (
+        <div className={'asidebar' + (aLabel.startsWith('\u201c') ? ' only' : '')}>{!aLabel.startsWith('\u201c') && <span>{aLabel}</span>}<button onClick={() => P()?.skipAside()}>Back to lesson</button></div>
       )}
       <div className={'cap' + (v?.captionAside ? ' aside' : '')} aria-live="polite">{v?.caption}</div>
       <div className="status">
@@ -624,7 +647,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
         <button className="tb" onClick={() => setOutlineOpen(true)}>Outline</button>
         <button className="round" aria-label="Type a question" onClick={typeQ} disabled={!v || v.step < 0}><Icon name="keyboard" /></button>
         </div>
-        {recording && <MicBar level={() => lis.current?.level() ?? 0} onStop={pttTap} onCancel={pttCancel} />}
+        {recording && <MicBar level={() => (pvMic ? Math.abs(Math.sin(Date.now() / 260)) * (0.3 + Math.random() * 0.6) : lis.current?.level() ?? 0)} onStop={pvMic ? () => setPvMic(false) : pttTap} onCancel={pvMic ? () => setPvMic(false) : pttCancel} />}
       </div>
       {srcSheet && (
         <>
@@ -650,7 +673,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       {steerUi && typeof steerUi === 'object' && 'choose' in steerUi && <ChooseSheet text={steerUi.choose} busy={steering} onClose={() => { setSteerUi(null); P()?.releaseHold(false); }} onAnswer={() => { const t = steerUi.choose; setSteerUi(null); T('ask'); P()?.ask(t); }} onChange={() => steer(steerUi.choose, 'redirect')} />}
       {steerUi && typeof steerUi === 'object' && 'confirm' in steerUi && <ConfirmCostSheet busy={steering} onClose={() => { setSteerUi(null); P()?.releaseHold(false); }} onGo={() => steer(steerUi.confirm, steerUi.mode === 'auto' ? 'redirect' : steerUi.mode, true)} />}
       {steerUi && typeof steerUi === 'object' && 'dir' in steerUi && <DirectionCard say={steerUi.dir.say} note={steerUi.dir.note} busy={steering} onClose={() => { setSteerUi(null); P()?.releaseHold(true); }} onGo={() => steer(steerUi.dir.text, 'redirect', true)} />}
-      {steerUi && typeof steerUi === 'object' && 'topic' in steerUi && <TopicCard say={steerUi.topic.say} onClose={() => { setSteerUi(null); P()?.releaseHold(true); }} onGo={() => router.push(`/?go=1&q=${encodeURIComponent(steerUi.topic.topic)}`)} />}
+      {steerUi && typeof steerUi === 'object' && 'topic' in steerUi && <TopicCard say={steerUi.topic.say} onClose={() => { setSteerUi(null); P()?.releaseHold(true); }} onGo={() => (pv ? setSteerUi(null) : router.push(`/?go=1&q=${encodeURIComponent(steerUi.topic.topic)}`))} />}
       {steerUi && typeof steerUi === 'object' && 'newTopic' in steerUi && <NewTopicSheet text={steerUi.newTopic} onClose={() => setSteerUi(null)} onNew={() => router.push(`/?q=${encodeURIComponent(steerUi.newTopic)}`)} />}
       {report && meta && <ReportSheet lesson={meta.id} step={v?.step ?? null} onClose={() => setReport(false)} />}
       <OutlineSheet open={outlineOpen} rows={v?.rows || []} onClose={() => setOutlineOpen(false)}
