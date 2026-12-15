@@ -10,7 +10,7 @@ export async function GET() {
   if (mode !== 'full') return json({ news: [], seenAt: null });
   const user = await currentUser({ guests: true });
   const now = new Date().toISOString();
-  let q = admin().from('announcements').select('id,title,body,created_at,ends_at,to_user,image')
+  let q = admin().from('announcements').select('id,title,body,created_at,ends_at,to_user,image,quote')
     .or(`ends_at.is.null,ends_at.gt.${now}`).order('created_at', { ascending: false }).limit(20);
   q = user ? q.or(`to_user.is.null,to_user.eq.${user.id}`) : q.is('to_user', null);
   let { data, error } = await q as { data: Record<string, unknown>[] | null; error: unknown };

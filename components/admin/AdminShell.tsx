@@ -33,6 +33,19 @@ export function AdminShell({ children, title }: { children: ReactNode; title?: s
   );
 }
 
-export function Loading() {
-  return <p className="muted adm-pad">Loading <span className="dots"><i /><i /><i /></span></p>;
+const WORDS: [string, string][] = [
+  ['/admin/users', 'Finding people'], ['/admin/library', 'Opening the library'], ['/admin/feedback', 'Reading what people said'],
+  ['/admin/costs', 'Counting the money'], ['/admin/messages', 'Opening messages'], ['/admin/previews', 'Setting up previews'], ['/admin', 'Gathering the numbers'],
+];
+
+/** The same three-dot bubble the lessons use, with words that fit the Admin page being opened. */
+export function Loading({ words }: { words?: string }) {
+  const path = usePathname();
+  const w = words || WORDS.find(([h]) => path.startsWith(h))?.[1] || 'One moment';
+  return (
+    <div className="think admload" role="status" aria-live="polite">
+      <div className="bub"><i /><i /><i /></div>
+      <div className="ln">{w}</div>
+    </div>
+  );
 }

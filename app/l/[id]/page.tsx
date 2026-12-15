@@ -3,6 +3,8 @@ import { PlayerScreen } from '@/components/PlayerScreen';
 import { staticLesson } from '@/lib/demo';
 import { store } from '@/lib/server/store';
 
+const SITE_DESC = 'Ask anything. Watch the answer drawn on a board while it talks you through it, step by step. Tap any part to ask about it.';
+
 /** Shared links: the lesson's own topic and drawing on the preview card (public finished lessons only; the rest keep the plain Chalk card). */
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -14,9 +16,12 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
       if (l && l.status === 'complete' && !l.hidden) title = (l.title || l.query || '').trim();
     }
     if (!title) return {};
-    const img = [{ url: `/api/lessons/${encodeURIComponent(id)}/share`, width: 1200, height: 630, alt: title }];
-    const description = 'Watch it drawn and explained on Chalk. Tap any part to ask about it.';
-    return { title: `${title} | Chalk`, description, openGraph: { title, description, siteName: 'Chalk', type: 'website', images: img }, twitter: { card: 'summary_large_image', title, description, images: img } };
+    const img = [{ url: `/api/lessons/${encodeURIComponent(id)}/share`, width: 1200, height: 630, alt: 'Chalk' }];
+    // Only the picture is the lesson's own; the title and description stay the site's normal Chalk ones.
+    return {
+      openGraph: { title: 'Chalk', description: SITE_DESC, siteName: 'Chalk', type: 'website', images: img },
+      twitter: { card: 'summary_large_image', title: 'Chalk', description: SITE_DESC, images: img },
+    };
   } catch { return {}; }
 }
 

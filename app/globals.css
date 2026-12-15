@@ -255,8 +255,8 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 .think .bub i:nth-child(2) { animation-delay: .18s; }
 .think .bub i:nth-child(3) { animation-delay: .36s; }
 @keyframes breathe { 0%, 100% { transform: scale(.55); opacity: .3; } 45% { transform: scale(1); opacity: 1; } }
-.think .ln { font-family: var(--hand); font-size: 25px; font-weight: 500; color: var(--chalk); text-align: center; line-height: 1.15; animation: chalkline .7s ease-out both; }
-@keyframes chalkline { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.think .ln { padding: 0 6px; font-family: var(--hand); font-size: 25px; font-weight: 500; color: var(--chalk); text-align: center; line-height: 1.15; animation: chalkline .7s ease-out both; }
+@keyframes chalkline { from { clip-path: inset(-8px 100% -8px -8px); } to { clip-path: inset(-8px -16px -8px -8px); } }
 /* double-tap skip */
 .skipfx { position: absolute; top: 50%; transform: translateY(-50%); font-family: var(--hand); font-size: 30px; color: var(--chalk); pointer-events: none; animation: skipfx .65s ease-out forwards; }
 .skipfx.l { left: 18px; } .skipfx.r { right: 18px; }
@@ -595,6 +595,7 @@ html[data-theme="light"] .onb-art.line { background: transparent; padding: 0; }
 .msg-form .field textarea::placeholder { color: var(--faint); }
 .msg-form .field input, .msg-form .field textarea { background: var(--surface); color: var(--ink); }
 .news-body { white-space: pre-wrap; }
+.news-q { margin: 0 0 8px; padding: 9px 12px; border-radius: 16px; background: var(--surface2); color: var(--dim); font-size: 13px; line-height: 1.4; }
 .newslist { list-style: none; margin: 0; padding: 0 6px; display: grid; gap: 14px; }
 .newslist li { display: grid; gap: 2px; font-size: 14px; }
 .newslist li p { margin: 2px 0 0; color: var(--sub); white-space: pre-wrap; }
@@ -633,3 +634,18 @@ html.kb .player { bottom: var(--kb, 0px); } /* lesson cards with a text box (rat
 /* Pages that scroll: a solid band behind the floating + and ? buttons, so cards and text scroll under it instead of under the buttons */
 .page::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: calc(78px + env(safe-area-inset-top)); background: var(--bg); z-index: 12; pointer-events: none; }
 .page > .bar { position: sticky; top: 0; z-index: 13; }
+
+/* Admin Feedback: sender on every row, opened message */
+.fb-item { cursor: pointer; }
+.fb-who { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; margin-bottom: 4px; min-width: 0; }
+.fb-who .adm-av { width: 30px; height: 30px; font-size: 13px; }
+.fb-rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 10px 0; font-size: 14px; }
+.fb-rows dt { color: var(--sub); } .fb-rows dd { margin: 0; } .fb-rows a { color: var(--ink); }
+.fb-k { font-size: 12px; color: var(--sub); text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 4px; }
+.fb-body { margin: 0; padding: 10px 14px; border-radius: 18px; background: var(--surface2); font-size: 14px; line-height: 1.45; white-space: pre-wrap; }
+.fb-ta { display: block; width: 100%; box-sizing: border-box; min-height: 110px; padding: 12px 16px; border-radius: 22px; border: 0; background: var(--surface2); color: var(--ink); font-family: inherit; font-size: 15px; resize: vertical; }
+
+/* Admin: header level with the + button and centered, tabs fully below the top band and centered, lesson-style loader */
+.page > .bar { height: 84px; padding-left: 0; padding-right: 0; justify-content: center; }
+.page.adm .adm-nav { justify-content: safe center; }
+.admload { position: static; transform: none; width: auto; padding: 14vh 0; clip-path: none; }

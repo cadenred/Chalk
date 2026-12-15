@@ -38,7 +38,7 @@ export interface StepRow { status: 'generating' | 'ready' | 'failed'; data: Step
 export interface LibItem { id: string; slug: string | null; title: string; subject: string | null; query: string; step_count: number | null; duration_s: number | null; plays: number; cover?: string | null; cover_credit?: string | null; score?: number }
 
 export type Claim = 'claimed' | 'ready' | 'busy';
-const STALE_MS = 150_000;
+const STALE_MS = 90_000;
 
 export interface Store {
   createLesson(query: string, userId: string | null, charge?: string | null): Promise<string>;

@@ -25,22 +25,21 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     if (!title) return plain();
     const els = richestBoard(steps || []);
     const art = els ? 'data:image/svg+xml;base64,' + Buffer.from(boardSvg(els, 'dark')).toString('base64') : null;
-    const size = title.length > 60 ? 54 : title.length > 36 ? 70 : title.length > 18 ? 88 : 104;
+    const size = title.length > 60 ? 62 : title.length > 36 ? 82 : title.length > 18 ? 104 : 124;
     const fam = 'Caveat';
     return new ImageResponse(
       (
-        <div style={{ width: '100%', height: '100%', display: 'flex', background: '#0c0d0e', padding: 48, fontFamily: fam, color: '#efefef' }}>
+        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', background: '#0c0d0e', fontFamily: fam, color: '#efefef' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', width: art ? 520 : 1000, marginLeft: art ? 90 : 100 }}>
+            <div style={{ display: 'flex', fontSize: 76, fontWeight: 700, lineHeight: 1, color: '#bdbdbd' }}>chalk</div>
+            <div style={{ display: 'flex', fontSize: size, lineHeight: 1, marginTop: 14, color: '#efefef' }}>{title.length > 90 ? title.slice(0, 88) + '…' : title}</div>
+          </div>
           {art ? (
-            <div style={{ display: 'flex', width: 640, height: 534, background: '#141517', borderRadius: 36, padding: 18 }}>
+            <div style={{ display: 'flex', width: 506, height: 394, background: '#17181a', borderRadius: 36, padding: 14, marginLeft: 4 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={art} width={604} height={498} style={{ objectFit: 'contain' }} alt="" />
+              <img src={art} width={478} height={366} style={{ objectFit: 'contain' }} alt="" />
             </div>
           ) : null}
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1, marginLeft: art ? 48 : 0, position: 'relative' }}>
-            <div style={{ display: 'flex', fontSize: 46, color: '#9a9a9a' }}>{art ? 'Lesson' : 'Ask anything. Watch the answer.'}</div>
-            <div style={{ display: 'flex', fontSize: size, lineHeight: 1, marginTop: 10 }}>{title.length > 90 ? title.slice(0, 88) + '…' : title}</div>
-            <div style={{ display: 'flex', position: 'absolute', left: 0, bottom: 0, fontSize: 56, background: '#1d1e20', borderRadius: 999, padding: '2px 40px 8px' }}>Chalk</div>
-          </div>
         </div>
       ),
       { width: 1200, height: 630, fonts: [{ name: fam, data: caveatBold(), weight: 700, style: 'normal' }], headers: { 'cache-control': 'public, max-age=3600, s-maxage=2592000, stale-while-revalidate=2592000' } },

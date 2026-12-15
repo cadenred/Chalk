@@ -47,7 +47,7 @@ export class LiveStep {
   static from(step: Step) { const s = new LiveStep(step.index); s.step = step; s.complete = true; return s; }
 }
 
-const FINAL = ['401', '402', '404', '410', 'failed', 'refused', 'unfinished', 'busy', 'busy_upgrade', 'busy_guest', 'guest_limit', 'daily'];
+const FINAL = ['timeout', '401', '402', '404', '410', 'failed', 'refused', 'unfinished', 'busy', 'busy_upgrade', 'busy_guest', 'guest_limit', 'daily'];
 function setErr(live: LiveStep, message: string, code: string) {
   if (live.quiet && !live.step.segs.length && !FINAL.includes(code)) { live.held = { message, code }; return; }
   live.error = message; live.errorCode = code;
@@ -57,10 +57,18 @@ export interface StreamHandlers {
   onOutline?: (o: Outline) => void;
 }
 
+const STALL_MS = 75_000;
+
 /** Fetch a step stream into a LiveStep. Resolves when the stream ends. */
 export async function streamStep(url: string, live: LiveStep, h: StreamHandlers = {}, init?: RequestInit) {
+  // Give up after 75 seconds of silence (the server stops waiting on the AI after about 45), so a stalled
+  // step ends in the Retry card instead of a bubble that never goes away.
+  const stall = new AbortController();
+  let timer = setTimeout(() => stall.abort(), STALL_MS);
+  const bump = () => { clearTimeout(timer); timer = setTimeout(() => stall.abort(), STALL_MS); };
   try {
-    const res = await fetch(url, init);
+    const res = await fetch(url, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, stall.signal]) : stall.signal });
+    bump();
     if (!res.ok) {
       let msg = `HTTP ${res.status}`;
       let code: string | undefined;
@@ -68,11 +76,12 @@ export async function streamStep(url: string, live: LiveStep, h: StreamHandlers 
       setErr(live, msg, code ?? String(res.status)); live.emit();
       return;
     }
-    for await (const l of readLines(res)) applyLine(live, l, h);
+    for await (const l of readLines(res)) { bump(); applyLine(live, l, h); }
     if (!live.complete && !live.error && !live.held) setErr(live, 'The connection dropped partway through.', 'cut');
   } catch (e) {
-    setErr(live, e instanceof Error && e.message !== 'Failed to fetch' ? e.message : "Couldn't reach the server.", 'network');
-  }
+    if (stall.signal.aborted && !init?.signal?.aborted) setErr(live, 'This is taking too long.', 'timeout');
+    else setErr(live, e instanceof Error && e.message !== 'Failed to fetch' ? e.message : "Couldn't reach the server.", 'network');
+  } finally { clearTimeout(timer); }
   live.emit();
 }
 

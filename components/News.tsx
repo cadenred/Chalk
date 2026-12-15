@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { fetchT, isOffline } from '@/lib/client/net';
 
-export interface News { id: number; title: string | null; body: string; created_at: string; ends_at: string | null; personal?: boolean; photo?: { url: string } | null }
+export interface News { id: number; title: string | null; body: string; created_at: string; ends_at: string | null; personal?: boolean; quote?: string | null; photo?: { url: string } | null }
 
 const SEEN = 'chalk_news_seen';
 let cache: { at: number; news: News[]; seenAt: string | null } | null = null;
@@ -64,6 +64,7 @@ export function NewsPopup() {
         <div className="grab" />
         {show.n.photo && <NewsPhoto p={show.n.photo} />}
         <h3 className="hand">{show.n.title || 'From Chalk'}</h3>
+        {show.n.quote && <p className="news-q">You wrote: &ldquo;{show.n.quote}&rdquo;</p>}
         <p className="news-body">{show.n.body}</p>
         <div className="row"><button className="btn pri" onClick={close} autoFocus>Got it</button></div>
       </div>
@@ -93,6 +94,7 @@ export function WhatsNew() {
           <li key={n.id}>
             <b>{n.title || 'From Chalk'}</b>
             <span className="muted">{new Date(n.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+            {n.quote && <p className="news-q">You wrote: &ldquo;{n.quote}&rdquo;</p>}
             <p>{n.body}</p>
           </li>
         ))}

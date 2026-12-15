@@ -31,12 +31,26 @@ export class BusyError extends Error {
   constructor(message: string) { super(message); this.name = 'BusyError'; }
 }
 
+const HEADER_MS = 45_000;
+const IDLE_MS = 60_000;
+
 async function call(path: string, body: Record<string, unknown>, signal?: AbortSignal) {
   const go = async (b: Record<string, unknown>) => {
     // Fail fast: a used-up daily quota never retries, and a per-minute limit or a brief outage
     // gets one short retry, so the learner hears back in seconds instead of waiting on long retry loops.
     for (let attempt = 0; ; attempt++) {
-      const r = await fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal });
+      // A request that gets no answer at all in 45 seconds counts as "busy", so the backup AI (or the busy note) takes over
+      // instead of the learner waiting minutes on a stalled call.
+      const stall = new AbortController();
+      const timer = setTimeout(() => stall.abort(), HEADER_MS);
+      const both = signal ? AbortSignal.any([signal, stall.signal]) : stall.signal;
+      let r: Response;
+      try {
+        r = await fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal: both });
+      } catch (e) {
+        if (stall.signal.aborted && !signal?.aborted) throw new BusyError(`Gemini: no answer in ${HEADER_MS / 1000}s.`);
+        throw e;
+      } finally { clearTimeout(timer); }
       if (![429, 500, 503].includes(r.status) || attempt >= 1 || signal?.aborted) return r;
       const t = await r.clone().text();
       if (r.status === 429 && /per.?day|daily/i.test(t)) return r;
@@ -110,7 +124,10 @@ export async function geminiStream(opts: {
     let finish: string | undefined;
     let usage: UsageMeta | undefined;
     for (;;) {
-      const { value, done } = await reader.read();
+      // no data for a minute: the stream stalled, treat it as busy
+      let idle: ReturnType<typeof setTimeout> | undefined;
+      const stalled = new Promise<never>((_, rej) => { idle = setTimeout(() => { reader.cancel().catch(() => {}); rej(new BusyError(`Gemini: stream stalled for ${IDLE_MS / 1000}s.`)); }, IDLE_MS); });
+      const { value, done } = await Promise.race([reader.read(), stalled]).finally(() => clearTimeout(idle));
       if (done) break;
       buf += dec.decode(value, { stream: true });
       let i: number;
