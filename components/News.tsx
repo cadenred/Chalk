@@ -7,18 +7,38 @@ import { Icon } from './Icon';
 
 export interface News { id: number; title: string | null; body: string; created_at: string; ends_at: string | null; personal?: boolean; quote?: string | null; photo?: { url: string } | null }
 
-const SEEN = 'chalk_news_seen';
 const SEEN_EVT = 'chalk-news-seen';
+// One "read up to here" mark per account (two accounts on one phone must not share it).
+const seenKey = (me: { email?: string | null; phone?: string | null } | null | undefined) => 'chalk_news_seen:' + (me?.email || me?.phone || 'anon');
+const ms = (iso: string) => { const t = Date.parse(iso); return Number.isFinite(t) ? t : 0; };
+/** The time up to which this person has read: the later of this phone's mark and the account's. */
+function readUpTo(key: string, seenAt: string | null) {
+  let local = '';
+  try { local = localStorage.getItem(key) || ''; } catch { /* ignore */ }
+  return Math.max(ms(local), ms(seenAt || ''));
+}
 /** Everything up to this message has been read: remember it here and on the account, and tell the + menu to drop its dot. */
-function markSeen(createdAt: string) {
-  try { localStorage.setItem(SEEN, createdAt); } catch { /* ignore */ }
+function markSeen(createdAt: string, key: string) {
+  try { localStorage.setItem(key, createdAt); } catch { /* ignore */ }
   fetch('/api/news', { method: 'POST' }).catch(() => {});
   window.dispatchEvent(new Event(SEEN_EVT));
+}
+/** Bumps when the app comes back to the front (or every few minutes while open), so new messages show without a reload. */
+function useComeBack(): number {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    const f = () => { if (document.visibilityState === 'visible') setT((x) => x + 1); };
+    document.addEventListener('visibilitychange', f);
+    window.addEventListener('focus', f);
+    const iv = window.setInterval(f, 3 * 60 * 1000);
+    return () => { document.removeEventListener('visibilitychange', f); window.removeEventListener('focus', f); clearInterval(iv); };
+  }, []);
+  return t;
 }
 let cache: { at: number; news: News[]; seenAt: string | null } | null = null;
 
 async function load(): Promise<{ news: News[]; seenAt: string | null } | null> {
-  if (cache && Date.now() - cache.at < 60000) return cache;
+  if (cache && Date.now() - cache.at < 20000) return cache;
   if (isOffline()) return null;
   try {
     const r = await fetchT('/api/news', { cache: 'no-store' }, 8000);
@@ -40,6 +60,7 @@ export function NewsPopup() {
   const { me, config } = useApp();
   const path = usePathname();
   const [show, setShow] = useState<{ n: News; preview: boolean } | null>(null);
+  const tick = useComeBack();
   useEffect(() => {
     if (!me || config?.mode !== 'full') return;
     const pvq = new URLSearchParams(location.search).get('pv');
@@ -51,17 +72,14 @@ export function NewsPopup() {
       if (off) return;
       if (pv) { setShow({ n: pvq === 'reply' ? SAMPLE_REPLY : d?.news[0] || SAMPLE, preview: true }); return; }
       if (!d?.news.length || me.unlimited) return;
-      let local = '';
-      try { local = localStorage.getItem(SEEN) || ''; } catch { /* ignore */ }
-      const seen = [local, d.seenAt || ''].sort().pop() || '';
       const n = d.news[0];
-      if (n.created_at > seen) setShow({ n, preview: false });
+      if (ms(n.created_at) > readUpTo(seenKey(me), d.seenAt)) setShow({ n, preview: false });
     });
     return () => { off = true; };
-  }, [me, config, path]);
+  }, [me, config, path, tick]);
   if (!show) return null;
   const close = () => {
-    if (!show.preview) markSeen(show.n.created_at);
+    if (!show.preview) markSeen(show.n.created_at, seenKey(me));
     setShow(null);
   };
   return (
@@ -106,10 +124,11 @@ export function NewsPhoto({ p }: { p: { url: string } }) {
 export function WhatsNew({ empty }: { empty?: string }) {
   const [list, setList] = useState<News[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
+  const { me } = useApp();
   useEffect(() => {
     load().then((d) => {
       setList(d?.news || []);
-      if (d?.news.length) markSeen(d.news[0].created_at); // opened, so it's read
+      if (d?.news.length) markSeen(d.news[0].created_at, seenKey(me)); // opened, so it's read
     });
   }, []);
   if (!list) return null;
@@ -149,18 +168,18 @@ export function WhatsNew({ empty }: { empty?: string }) {
 export function useUnseenNews(): number {
   const { me, config } = useApp();
   const [n, setN] = useState(0);
+  const tick = useComeBack();
   useEffect(() => {
     if (!me || config?.mode !== 'full' || me.unlimited) return;
+    let off = false;
     load().then((d) => {
-      if (!d) return;
-      let local = '';
-      try { local = localStorage.getItem(SEEN) || ''; } catch { /* ignore */ }
-      const seen = [local, d.seenAt || ''].sort().pop() || '';
-      setN(d.news.filter((x) => x.created_at > seen).length);
+      if (!d || off) return;
+      const seen = readUpTo(seenKey(me), d.seenAt);
+      setN(d.news.filter((x) => ms(x.created_at) > seen).length);
     });
     const clear = () => setN(0);
     window.addEventListener(SEEN_EVT, clear);
-    return () => window.removeEventListener(SEEN_EVT, clear);
-  }, [me, config]);
+    return () => { off = true; window.removeEventListener(SEEN_EVT, clear); };
+  }, [me, config, tick]);
   return n;
 }

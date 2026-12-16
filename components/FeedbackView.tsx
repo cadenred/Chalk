@@ -38,6 +38,8 @@ const open = (id: string, step?: number | null) => `/l/${encodeURIComponent(id)}
 export function FeedbackView() {
   const { me, toast } = useApp();
   const [d, setD] = useState<Data | null>(null);
+  // opening this screen means the owner has seen what came in: the gold dot goes away
+  useEffect(() => { try { localStorage.setItem('chalk_admin_fb_seen', new Date().toISOString()); } catch { /* ignore */ } window.dispatchEvent(new Event('chalk-admin-fb-seen')); }, []);
   const [err, setErr] = useState('');
   const [show, setShow] = useState<'open' | 'all'>('open');
   const [sel, setSel] = useState<Item | null>(null);

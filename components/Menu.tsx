@@ -8,6 +8,31 @@ import { WhatsNew, useUnseenNews } from './News';
 import { openInstall, useInstall } from './Install';
 import { passLeft } from '@/lib/plans';
 
+/** Owner only: new feedback since they last opened Admin → Feedback (gold dot). */
+function useNewFeedback(on: boolean): number {
+  const [n, setN] = useState(0);
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const f = () => { if (document.visibilityState === 'visible') setT((x) => x + 1); };
+    document.addEventListener('visibilitychange', f);
+    window.addEventListener('focus', f);
+    const iv = window.setInterval(f, 3 * 60 * 1000);
+    const clear = () => setN(0);
+    window.addEventListener('chalk-admin-fb-seen', clear);
+    return () => { document.removeEventListener('visibilitychange', f); window.removeEventListener('focus', f); clearInterval(iv); window.removeEventListener('chalk-admin-fb-seen', clear); };
+  }, [on]);
+  useEffect(() => {
+    if (!on) return;
+    let since = '';
+    try { since = localStorage.getItem('chalk_admin_fb_seen') || ''; } catch { /* ignore */ }
+    let off = false;
+    fetch('/api/admin/feedback/new?since=' + encodeURIComponent(since), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (!off && j) setN(j.count || 0); }).catch(() => {});
+    return () => { off = true; };
+  }, [on, t]);
+  return n;
+}
+
 /** The floating + menu, pinned to the top-left. */
 export function Menu() {
   const [open, setOpen] = useState(false);
@@ -24,7 +49,8 @@ export function Menu() {
   const [pvm, setPvm] = useState<string | null>(null);
   useEffect(() => { if (me?.unlimited) setPvm(new URLSearchParams(location.search).get('pv')); }, [me?.unlimited, path]);
   const showUpgrade = (config?.mode === 'full' && !!me?.signedIn && !me.guest && !me.pass && !me.unlimited && path === '/') || (pvm === 'upgrade' && path === '/'); // Home only, signed in, no pass
-  const hasNew = unseen > 0 || pvm === 'newdot';
+  const fbNew = useNewFeedback(!!me?.unlimited && config?.mode === 'full');
+  const hasNew = unseen > 0 || fbNew > 0 || pvm === 'newdot';
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -45,9 +71,9 @@ export function Menu() {
         <Link tabIndex={open ? 0 : -1} href="/lessons" className={going === "/lessons" ? "go" : undefined} onClick={() => setGoing("/lessons")}><span className="ic"><Icon name="list" /></span>My lessons</Link>
         <Link tabIndex={open ? 0 : -1} href="/credits" className={going === "/credits" ? "go" : undefined} onClick={() => setGoing("/credits")}><span className="ic"><Icon name="coin" /></span>Plans{me?.pass ? (lastDays ? <em className="hi">{passEnd < 864e5 ? 'Ends today' : 'Ends tomorrow'} · Renew</em> : <em>{me.pass.name} · {passLeft(me.pass.until).replace(' left', '')}</em>) : null}</Link>
         <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); setNews(true); }}>
-          <span className="ic"><Icon name="lesson" /></span>What&rsquo;s new{hasNew ? <i className="newdot" aria-label="New" /> : null}
+          <span className="ic"><Icon name="lesson" /></span>What&rsquo;s new{unseen > 0 || pvm === 'newdot' ? <i className="newdot" aria-label="New" /> : null}
         </button>
-        <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => setGoing("/account")}><span className="ic"><Icon name="user" /></span>Account</Link>
+        <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => setGoing("/account")}><span className="ic"><Icon name="user" /></span>Account{fbNew > 0 ? <i className="newdot" aria-label="New feedback" /> : null}</Link>
         {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Chalk</button> : null}
       </nav>
       {showUpgrade && !open && <Link href="/credits" className="upgrade">Upgrade</Link>}
