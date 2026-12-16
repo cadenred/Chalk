@@ -164,10 +164,11 @@ function Messages() {
   }
   function cancelEdit() { setEditId(null); setTitle(''); setBody(''); setEnds(''); setPick(null); setAgain(false); setCrop(null); }
   async function remove(m: Msg) {
-    const r = await fetch('/api/admin/news?id=' + m.id, { method: 'DELETE' });
-    if (!r.ok) { toast('Could not take it down.'); return; }
+    const before = list;
     setList((l) => (l || []).filter((x) => x.id !== m.id));
     toast('Taken down');
+    const r = await fetch('/api/admin/news?id=' + m.id, { method: 'DELETE' }).catch(() => null);
+    if (!r || !r.ok) { setList(before); toast('Could not take it down. Put back.'); }
   }
   const running = (m: Msg) => !m.ends_at || new Date(m.ends_at).getTime() > Date.now();
   return (

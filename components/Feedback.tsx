@@ -27,12 +27,13 @@ export function RatePanel({ lesson, step }: { lesson: string; step: number | nul
   const [why, setWhy] = useState<string[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const send = async (up: boolean, extra?: boolean) => {
-    setBusy(true);
-    const err = await sendFeedback({ kind: 'rating', lesson, step, up, ...(extra ? { reasons: why, body: text } : {}) });
-    setBusy(false);
-    if (err) { toast(err); return; }
+  // Optimistic: the screen moves on the instant you tap; if the server says no, it goes back and a short note says so.
+  const send = (up: boolean, extra?: boolean) => {
+    const before = st;
     setSt(up || extra ? 'done' : 'why');
+    sendFeedback({ kind: 'rating', lesson, step, up, ...(extra ? { reasons: why, body: text } : {}) }).then((err) => {
+      if (err) { setSt(before); toast(err); }
+    });
   };
   if (st === 'done') return <p className="small" style={{ marginTop: 14 }}>Thanks. That helps make the next lesson better.</p>;
   if (st === 'why') return (
@@ -40,14 +41,14 @@ export function RatePanel({ lesson, step }: { lesson: string; step: number | nul
       <p className="small">Thanks. What went wrong? (optional)</p>
       <Chips options={RATE_REASONS} picked={why} onToggle={(o) => setWhy(toggle(why, o))} />
       <FbText value={text} onChange={setText} placeholder="Anything else?" label="More detail" />
-      <div className="row"><button className="btn" onClick={() => setSt('done')}>Skip</button><button className="btn pri" disabled={busy || (!why.length && !text.trim())} onClick={() => send(false, true)}>Send</button></div>
+      <div className="row"><button className="btn" onClick={() => setSt('done')}>Skip</button><button className="btn pri" disabled={!why.length && !text.trim()} onClick={() => send(false, true)}>Send</button></div>
     </div>
   );
   return (
     <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
       <span className="small">How was this lesson?</span>
-      <button className="round" aria-label="Good lesson" disabled={busy} onClick={() => send(true)}><Icon name="thumbup" /></button>
-      <button className="round" aria-label="Not good" disabled={busy} onClick={() => send(false)}><Icon name="thumbdown" /></button>
+      <button className="round" aria-label="Good lesson" onClick={() => send(true)}><Icon name="thumbup" /></button>
+      <button className="round" aria-label="Not good" onClick={() => send(false)}><Icon name="thumbdown" /></button>
     </div>
   );
 }
@@ -58,13 +59,11 @@ export function ReportSheet({ lesson, step, onClose }: { lesson: string; step: n
   const [why, setWhy] = useState<string[]>([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const send = async () => {
-    setBusy(true);
-    const err = await sendFeedback({ kind: 'report', lesson, step, reasons: why, body: text });
-    setBusy(false);
-    if (err) { toast(err); return; }
+  // Optimistic: the sheet closes and thanks you at once; only a failure interrupts.
+  const send = () => {
     toast('Thanks. We’ll look at it.');
     onClose();
+    sendFeedback({ kind: 'report', lesson, step, reasons: why, body: text }).then((err) => { if (err) toast('Your report didn’t send. Try again.'); });
   };
   return (
     <>
@@ -143,10 +142,10 @@ export function HelpFeedback() {
   const [sent, setSent] = useState(false);
   if (sent) return <p className="muted" style={{ marginTop: 12 }}>Thanks. Your message was sent.</p>;
   return (
-    <form style={{ marginTop: 6 }} onSubmit={async (e) => {
-      e.preventDefault(); setBusy(true);
-      const err = await sendFeedback({ kind: 'help', body: text });
-      setBusy(false); if (err) toast(err); else { setSent(true); setText(''); }
+    <form style={{ marginTop: 6 }} onSubmit={(e) => {
+      e.preventDefault();
+      const sent = text; setSent(true); setText('');
+      sendFeedback({ kind: 'help', body: sent }).then((err) => { if (err) { setSent(false); setText(sent); toast(err); } });
     }}>
       <FbText value={text} onChange={setText} placeholder="An idea, a bug, anything" label="Send feedback" />
       <button className={'btn' + (text.trim() ? ' pri' : '')} style={{ width: '100%', marginTop: 10 }} disabled={busy || !text.trim()}>{busy ? 'Sending…' : 'Send feedback'}</button>

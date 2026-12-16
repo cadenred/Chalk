@@ -51,20 +51,28 @@ export function FeedbackView() {
       .catch(() => setErr('Could not load.'));
   }, []);
   useEffect(() => { if (me?.unlimited) load(); }, [me, load]);
+  // Optimistic: "done" and replies show at once on the list; if the server says no, the list is put back.
+  const patchItem = (id: number, f: (i: Item) => Item) => setD((cur) => (cur ? { ...cur, items: cur.items.map((i) => (i.id === id ? f(i) : i)) } : cur));
   const act = async (body: object, ok: string) => {
-    const r = await fetch('/api/admin/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(j.error || 'That didn’t work.'); return; }
-    toast(ok); load();
+    const b = body as { action?: string; id?: number };
+    const before = d;
+    if (b.action === 'done' && typeof b.id === 'number') patchItem(b.id, (i) => ({ ...i, done: true }));
+    toast(ok);
+    const r = await fetch('/api/admin/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) { setD(before); toast(j.error || 'That didn’t work. Put back.'); return; }
+    load();
   };
   const sendReply = async () => {
     if (!sel || !text.trim() || busy) return;
-    setBusy(true);
-    const r = await fetch('/api/admin/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'reply', id: sel.id, text }) });
-    const j = await r.json().catch(() => ({}));
-    setBusy(false);
-    if (!r.ok) { toast(j.error || 'That didn’t work.'); return; }
-    toast('Sent. They see it next time they open Chalk.'); setSel(null); setText(''); load();
+    const item = sel, reply = text, before = d;
+    patchItem(item.id, (i) => ({ ...i, reply, repliedAt: new Date().toISOString(), done: true }));
+    setSel(null); setText('');
+    toast('Sent. They see it next time they open Chalk.');
+    const r = await fetch('/api/admin/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'reply', id: item.id, text: reply }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    if (!r || !r.ok) { setD(before); setSel(item); setText(reply); toast(j.error || 'The reply didn’t send. Put back.'); return; }
+    load();
   };
   const mailto = (i: Item) => {
     const q = i.body ? `\n\n> ${i.body.replace(/\n/g, '\n> ')}` : '';

@@ -25,24 +25,23 @@ export default function AdminLibrary() {
     fetch('/api/admin/library?q=' + encodeURIComponent(text), { cache: 'no-store' }).then(async (r) => { const j = await r.json(); if (!r.ok || j.error) setErr(j.error || 'Could not load.'); else { setErr(''); setList(j.lessons); restoreScroll(); } }).catch(() => setErr('Could not load.'));
   }, []);
   useEffect(() => { const t = setTimeout(() => load(q), 250); return () => clearTimeout(t); }, [q, load]);
+  // Optimistic: the row changes the moment you tap; it goes back if the server refuses.
   async function toggleHidden(l: L) {
     const hidden = !l.hidden;
-    const r = await fetch(`/api/admin/library/${l.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hidden }) });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) { toast(j.error || 'Could not change it.'); return; }
-    setList((cur) => (cur || []).map((x) => (x.id === l.id ? { ...x, hidden, hidden_reason: hidden ? 'admin' : null } : x)));
+    const patch = (h: boolean, why: string | null) => setList((cur) => (cur || []).map((x) => (x.id === l.id ? { ...x, hidden: h, hidden_reason: why } : x)));
+    patch(hidden, hidden ? 'admin' : null);
     toast(hidden ? 'Hidden from the library' : 'Back in the library');
+    const r = await fetch(`/api/admin/library/${l.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ hidden }) }).catch(() => null);
+    if (!r || !r.ok) { patch(!!l.hidden, l.hidden_reason ?? null); const j = r ? await r.json().catch(() => ({})) : {}; toast(j.error || 'Could not change it. Put back.'); }
   }
   async function remove() {
     if (!del) return;
-    setBusy(true);
-    const r = await fetch(`/api/admin/library/${del.id}`, { method: 'DELETE' });
-    const j = await r.json().catch(() => ({}));
-    setBusy(false);
-    if (!r.ok) { toast(j.error || 'Could not delete.'); return; }
-    setList((l) => (l || []).filter((x) => x.id !== del.id));
+    const gone = del, before = list;
+    setList((l) => (l || []).filter((x) => x.id !== gone.id));
     setDel(null);
     toast('Lesson deleted');
+    const r = await fetch(`/api/admin/library/${gone.id}`, { method: 'DELETE' }).catch(() => null);
+    if (!r || !r.ok) { setList(before); const j = r ? await r.json().catch(() => ({})) : {}; toast(j.error || 'Could not delete. Put back.'); }
   }
   return (
     <AdminShell>
