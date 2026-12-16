@@ -815,11 +815,21 @@ export class BoardEngine {
     const fx = e.x - 3, fy = e.y - 3, fw = e.w + 6, fh = e.h + 6;
     const frame = el('path', { d: hand.L([[fx, fy], [fx + fw, fy], [fx + fw, fy + fh], [fx, fy + fh], [fx, fy]], 0.8), class: 'imgframe', pathLength: 1 }, g);
     // if the picture can't load, say so quietly instead of leaving an empty frame
+    // first failure: try once more after a moment, without the CORS request (some picture hosts refuse it
+    // or throttle a burst of requests); only a second failure shows the note
+    let retried = false;
     im.addEventListener('error', () => {
+      if (!retried && im.isConnected) {
+        retried = true;
+        const src = im.getAttribute('href') || '';
+        im.removeAttribute('crossorigin');
+        setTimeout(() => { if (im.isConnected) im.setAttribute('href', src); }, 1200);
+        return;
+      }
       im.remove();
       const t = el('text', { x: e.x + e.w / 2, y: e.y + e.h / 2, class: 'credit', 'text-anchor': 'middle' }, g);
       t.textContent = "(the picture didn't load)";
-    }, { once: true });
+    });
     if (!instant && !this.reduceMotion) {
       this.animStroke(frame, 0.7);
       // reveal top to bottom, like it's being unrolled onto the board
