@@ -24,6 +24,14 @@ async function withBackup<T>(main: () => Promise<T>, backup: () => Promise<T>, s
   if (s?.force === 'claude' && env.anthropicKey) return backup();
   if (s?.force === 'gemini') return main();
   if (provider !== 'gemini') return main();
+  // pass holders: Claude first; the main AI only steps in if Claude fails before anything was sent
+  if (s?.claudeFirst && env.anthropicKey) {
+    try { return await backup(); } catch (e) {
+      if (started()) throw e;
+      console.warn(`[chalk] Claude failed for a pass holder (${e instanceof Error ? e.message : e}); using the main AI`);
+      return main();
+    }
+  }
   if (s?.backup && backupOn) return backup();
   try {
     return await main();

@@ -5,6 +5,8 @@ export interface UsageScope {
   kind: string; lessonId?: string | null; userId?: string | null;
   /** Pass holder or owner: may use the backup AI when the main one is busy. */
   priority?: boolean;
+  /** Pass holder: Claude first, the main AI only if Claude fails. */
+  claudeFirst?: boolean;
   /** This lesson (or request) has switched to the backup AI. */
   backup?: boolean;
   /** A guest's request: backup-AI spend counts toward the daily guest budget. */

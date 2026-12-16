@@ -63,7 +63,7 @@ export async function POST(req: Request) {
   if (charge instanceof Response) return charge;
   try {
     const id = await keepPrivate(await store.createLesson(query, user.id, charge));
-    // Everyone's first ever lesson (and every guest lesson) is written by the backup AI so it always works.
+    // Every guest lesson, and a signed-in person's first lesson each day, is written by Claude so it always works.
     const first = !user.owner && (user.guest || (await isFirstEver(user.id, id)));
     await store.updateLesson(id, { ...(first ? { ai_first: true } : {}), ...(charge ? { charged_day: today() } : {}) }).catch((e) => console.warn('[chalk] lesson flags (run migration 0012?)', e?.message));
     return json({ id, charged: charge, ...(user.guest ? { guest: true } : {}) });

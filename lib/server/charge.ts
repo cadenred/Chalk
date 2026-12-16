@@ -29,8 +29,8 @@ export async function refundOne(userId: string, kind: string | null) {
   if (kind) await admin().rpc('refund_lesson', { p_user: userId, p_kind: kind }).then(() => undefined, () => undefined);
 }
 
-/** True when this is the person's first ever lesson (nothing else created by them). */
+/** True when this is the person's first lesson of the day (Ghana midnight = UTC midnight); failed starts don't count. */
 export async function isFirstEver(userId: string, exceptId: string) {
-  const { count, error } = await admin().from('lessons').select('id', { count: 'exact', head: true }).eq('created_by', userId).neq('id', exceptId);
+  const { count, error } = await admin().from('lessons').select('id', { count: 'exact', head: true }).eq('created_by', userId).neq('id', exceptId).neq('status', 'failed').gte('created_at', `${today()}T00:00:00Z`);
   return !error && !count;
 }

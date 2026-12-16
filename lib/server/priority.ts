@@ -26,7 +26,8 @@ export async function applyPriority(opts: { userId?: string | null; owner?: bool
   // Guests, and everyone's first ever lesson, go straight to the backup AI so the first try always works
   // (and doesn't use the main AI's free allowance), while today's budget for this lasts.
   const first = opts.first ?? (opts.lessonId && mode === 'full' ? await isFirstLesson(opts.lessonId) : false);
-  if ((opts.guest || first) && !s.force && env.anthropicKey && !env.fakeAi && (await guestBudgetLeft().catch(() => false))) {
+  const passHolder = !opts.guest && !opts.owner && (await hasPriority(opts.userId, false, opts.charge).catch(() => false));
+  if ((opts.guest || (first && !passHolder)) && !s.force && env.anthropicKey && !env.fakeAi && (await guestBudgetLeft().catch(() => false))) {
     s.force = 'claude';
     s.budget = true;
     s.priority = true;
@@ -34,6 +35,8 @@ export async function applyPriority(opts: { userId?: string | null; owner?: bool
   }
   if (!backupOn) return;
   s.priority = opts.guest ? false : await hasPriority(opts.userId, opts.owner, opts.charge).catch(() => false);
+  // Pass holders always get Claude (the owner keeps the Admin switch / Auto behaviour).
+  if (s.priority && !opts.owner && !opts.guest && !s.force && env.anthropicKey && !env.fakeAi) s.claudeFirst = true;
   if (s.priority && opts.lessonId) s.backup = lessonOnBackup(opts.lessonId) || (await usedBackup(opts.lessonId));
 }
 
