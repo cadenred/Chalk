@@ -40,6 +40,10 @@ export function Menu() {
   const unseen = useUnseenNews();
   const passEnd = me?.pass ? new Date(me.pass.until).getTime() - Date.now() : 0;
   const lastDays = !!me?.pass && passEnd < 2 * 864e5;
+  // Your plan, beside Account: always the pass name first so it never reads as the account ending.
+  const planTag = !me?.signedIn || me.guest ? '' : me.unlimited ? 'Unlimited' : me.pass
+    ? `${me.pass.name} · ${lastDays ? (passEnd < 864e5 ? 'last day' : 'ends tomorrow') : passLeft(me.pass.until).replace(' left', '')}`
+    : 'Free plan';
   const { can: canInstall } = useInstall();
   const router = useRouter();
   const path = usePathname();
@@ -67,11 +71,10 @@ export function Menu() {
         </button>
         <Link tabIndex={open ? 0 : -1} href="/library" className={going === "/library" ? "go" : undefined} onClick={() => setGoing("/library")}><span className="ic"><Icon name="book" /></span>Library</Link>
         <Link tabIndex={open ? 0 : -1} href="/lessons" className={going === "/lessons" ? "go" : undefined} onClick={() => setGoing("/lessons")}><span className="ic"><Icon name="list" /></span>My lessons</Link>
-        <Link tabIndex={open ? 0 : -1} href="/credits" className={going === "/credits" ? "go" : undefined} onClick={() => setGoing("/credits")}><span className="ic"><Icon name="coin" /></span>Plans{me?.pass ? (lastDays ? <em className="hi">{passEnd < 864e5 ? 'Ends today' : 'Ends tomorrow'} · Renew</em> : <em>{me.pass.name} · {passLeft(me.pass.until).replace(' left', '')}</em>) : null}</Link>
         <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); setNews(true); }}>
-          <span className="ic"><Icon name="lesson" /></span>What&rsquo;s new{unseen > 0 || pvm === 'newdot' ? <i className="newdot" aria-label="New" /> : null}
+          <span className="ic"><Icon name="news" /></span>What&rsquo;s new{unseen > 0 || pvm === 'newdot' ? <i className="newdot" aria-label="New" /> : null}
         </button>
-        <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => setGoing("/account")}><span className="ic"><Icon name="user" /></span>Account{fbNew > 0 ? <i className="newdot" aria-label="New feedback" /> : null}</Link>
+        <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => setGoing("/account")}><span className="ic"><Icon name="user" /></span>Account{fbNew > 0 ? <i className="newdot" aria-label="New feedback" /> : planTag ? <em className={lastDays ? 'hi' : undefined}>{planTag}</em> : null}</Link>
         {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Chalk</button> : null}
       </nav>
       {showUpgrade && !open && <Link href="/credits" className="upgrade">Upgrade</Link>}
