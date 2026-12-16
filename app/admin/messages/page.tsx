@@ -91,6 +91,7 @@ function Messages() {
   const [pick, setPick] = useState<string | null>(null); // null = no picture
   const [crop, setCrop] = useState<{ src: string; file?: File } | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [upErr, setUpErr] = useState(''); // stays on screen until the next try
   const [editId, setEditId] = useState<number | null>(null); // editing a message already sent
   const [again, setAgain] = useState(false);
   const [picker, setPicker] = useState(false); // the window with all pictures
@@ -100,18 +101,19 @@ function Messages() {
     if (!f) return;
     if (f.size > 5 * 1024 * 1024) { toast('That picture is over 5 MB. Try a smaller one.'); return; }
     setPicker(false);
-    setCrop({ src: URL.createObjectURL(f), file: f });
+    upload(f); // saved and picked at once; "Crop to fit" is optional afterwards
   }
   async function upload(f: File | undefined) {
     if (!f) return;
     if (f.size > 5 * 1024 * 1024) { toast('That picture is over 5 MB. Try a smaller one.'); return; }
-    setUploading(true);
+    setUploading(true); setUpErr('');
     const fd = new FormData();
     fd.append('file', f);
-    const r = await fetch('/api/admin/news/photos', { method: 'POST', body: fd });
-    const j = await r.json().catch(() => ({}));
+    const r = await fetch('/api/admin/news/photos', { method: 'POST', body: fd }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
     setUploading(false);
-    if (!r.ok) { toast(j.error || 'Could not upload it.'); return; }
+    if (!r) { const m = 'Could not reach the server. Check your connection and try again.'; setUpErr(m); toast(m); return; }
+    if (!r.ok) { const m = j.error || `Could not upload it (error ${r.status}).`; setUpErr(m); toast(m); return; }
     setImgs((l) => [...(l || []).filter((x) => x.builtin), j.image, ...(l || []).filter((x) => !x.builtin)]);
     setPick(j.image.url);
     setCrop(null);
@@ -190,6 +192,8 @@ function Messages() {
             <button type="button" className="btn" style={{ height: 34 }} onClick={() => setPick(null)}>Remove</button>
           </> : <button type="button" className="btn" style={{ height: 34 }} onClick={() => { setSel(null); setPicker(true); }}>Add picture</button>}
         </div>
+        {uploading && !crop && <p className="muted adm-pad" style={{ margin: 0 }}>Uploading the picture…</p>}
+        {upErr && <p className="err adm-pad" style={{ margin: 0 }}>{upErr}</p>}
         {crop && <Cropper src={crop.src} busy={uploading}
           onCancel={() => setCrop(null)}
           onDone={(b) => upload(new File([b], 'crop.jpg', { type: 'image/jpeg' }))} />}
