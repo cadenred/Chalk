@@ -31,10 +31,19 @@ export class BusyError extends Error {
   constructor(message: string) { super(message); this.name = 'BusyError'; }
 }
 
-const HEADER_MS = 45_000;
+const HEADER_MS = 12_000;
+// Once the AI has said it's busy, don't make the next learner wait through the same failure:
+// for a while every call answers "busy" at once (a used-up daily quota lasts much longer than a per-minute limit).
+let busyUntil = 0;
+let busyWhy = '';
+function markBusy(why: string, ms: number): BusyError {
+  busyUntil = Date.now() + ms; busyWhy = why;
+  return new BusyError(why);
+}
 const IDLE_MS = 60_000;
 
 async function call(path: string, body: Record<string, unknown>, signal?: AbortSignal) {
+  if (Date.now() < busyUntil) throw new BusyError(`${busyWhy} (remembered, not asked again yet)`);
   const go = async (b: Record<string, unknown>) => {
     // Fail fast: a used-up daily quota never retries, and a per-minute limit or a brief outage
     // gets one short retry, so the learner hears back in seconds instead of waiting on long retry loops.
@@ -48,7 +57,7 @@ async function call(path: string, body: Record<string, unknown>, signal?: AbortS
       try {
         r = await fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal: both });
       } catch (e) {
-        if (stall.signal.aborted && !signal?.aborted) throw new BusyError(`Gemini: no answer in ${HEADER_MS / 1000}s.`);
+        if (stall.signal.aborted && !signal?.aborted) throw markBusy(`Gemini: no answer in ${HEADER_MS / 1000}s.`, 45_000);
         throw e;
       } finally { clearTimeout(timer); }
       if (![429, 500, 503].includes(r.status) || attempt >= 1 || signal?.aborted) return r;
@@ -73,8 +82,8 @@ async function call(path: string, body: Record<string, unknown>, signal?: AbortS
   }
   if (!res.ok) {
     const t = await res.text();
-    if (res.status === 429) throw new BusyError(/per.?day|daily/i.test(t) ? 'Gemini 429: free daily quota used up (resets at midnight Pacific time).' : 'Gemini 429: per-minute rate limit.');
-    if (res.status === 503 || res.status === 500) throw new BusyError(`Gemini ${res.status}: ${t.slice(0, 200)}`);
+    if (res.status === 429) { const daily = /per.?day|daily/i.test(t); throw markBusy(daily ? 'Gemini 429: free daily quota used up (resets at midnight Pacific time).' : 'Gemini 429: per-minute rate limit.', daily ? 30 * 60_000 : 45_000); }
+    if (res.status === 503 || res.status === 500) throw markBusy(`Gemini ${res.status}: ${t.slice(0, 200)}`, 30_000);
     throw new Error(`Gemini ${res.status}: ${t.slice(0, 300)}`);
   }
   return res;
@@ -126,7 +135,7 @@ export async function geminiStream(opts: {
     for (;;) {
       // no data for a minute: the stream stalled, treat it as busy
       let idle: ReturnType<typeof setTimeout> | undefined;
-      const stalled = new Promise<never>((_, rej) => { idle = setTimeout(() => { reader.cancel().catch(() => {}); rej(new BusyError(`Gemini: stream stalled for ${IDLE_MS / 1000}s.`)); }, IDLE_MS); });
+      const stalled = new Promise<never>((_, rej) => { idle = setTimeout(() => { reader.cancel().catch(() => {}); rej(markBusy(`Gemini: stream stalled for ${IDLE_MS / 1000}s.`, 45_000)); }, IDLE_MS); });
       const { value, done } = await Promise.race([reader.read(), stalled]).finally(() => clearTimeout(idle));
       if (done) break;
       buf += dec.decode(value, { stream: true });
