@@ -217,6 +217,7 @@ export interface StaticExplain {
 }
 
 export interface ClientConfig {
+  build?: string;
   mode: 'full' | 'local';
   tts: boolean;
   stt: boolean;

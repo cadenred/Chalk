@@ -98,6 +98,7 @@ export const fairUseDay = Math.max(1, parseInt(e('CHALK_FAIR_USE_DAY') || '10', 
 
 export function clientConfig(): ClientConfig {
   return {
+    build: process.env.VERCEL_GIT_COMMIT_SHA || '',
     mode,
     tts: !!env.googleKey,
     stt: !!env.googleKey,

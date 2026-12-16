@@ -52,6 +52,24 @@ function realSession(): boolean {
   } catch { return false; }
 }
 
+/** This phone may be running an older saved copy of the app. If the server is on a newer build, drop the saved pages and reload once. */
+function refreshIfOld(serverBuild?: string) {
+  const mine = process.env.NEXT_PUBLIC_BUILD;
+  if (!serverBuild || !mine || serverBuild === mine) return;
+  try {
+    if (sessionStorage.getItem('chalk_refreshed') === serverBuild) return; // once per new build, never a loop
+    sessionStorage.setItem('chalk_refreshed', serverBuild);
+  } catch { return; }
+  (async () => {
+    try {
+      const regs = (await navigator.serviceWorker?.getRegistrations?.()) || [];
+      await Promise.all(regs.map((r) => r.update().catch(() => {})));
+      if (window.caches) await Promise.all(['chalk-pages', 'chalk-lists'].map((k) => caches.delete(k)));
+    } catch { /* ignore */ }
+    location.reload();
+  })();
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<ClientConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -97,9 +115,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // A saved "signed out" or "guest" copy is wrong right after signing in: skip it and wait for the real answer
     // (the page shows its empty shell meanwhile, not a Log in button that vanishes a second later).
     if (m0 && !(!m0.signedIn && realSession())) setMe(m0);
-    fetchT('/api/config', {}, 8000, true).then((r) => r.json()).then((c: ClientConfig) => { setConfig(c); setServerTts(c.tts); keep(CFG_KEY, c); })
+    fetchT('/api/config', {}, 8000, true).then((r) => r.json()).then((c: ClientConfig) => { setConfig(c); setServerTts(c.tts); keep(CFG_KEY, c); refreshIfOld(c.build); })
       .catch(() => setConfig((cur) => cur ?? OFFLINE_CONFIG));
     refreshMe();
+    // Look for a newer version again whenever the app comes back to the front (at most once a minute).
+    let lastCheck = Date.now();
+    const recheck = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 60_000 || !navigator.onLine) return;
+      lastCheck = Date.now();
+      fetch('/api/config', { cache: 'no-store' }).then((r) => r.json()).then((c: ClientConfig) => refreshIfOld(c.build)).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', recheck);
+    window.addEventListener('focus', recheck);
     // Warm the offline copy of the main screens, quietly, once the app is idle.
     if (navigator.onLine && 'serviceWorker' in navigator) {
       const warm = () => ['/library', '/lessons', '/account', '/credits'].forEach((u) => fetch(u, { credentials: 'same-origin' }).catch(() => {}));
@@ -113,6 +140,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setResume((cur) => (!cur || (it.at && (!cur.at || it.at > cur.at)) ? it : cur));
       }
     }).catch(() => {});
+    return () => { document.removeEventListener('visibilitychange', recheck); window.removeEventListener('focus', recheck); };
   }, [refreshMe]);
 
   const supabase = useCallback(() => {

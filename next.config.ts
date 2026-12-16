@@ -54,6 +54,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ['elkjs'],
+  // which build this is, so a phone holding an older saved copy of the app can notice and refresh itself
+  env: { NEXT_PUBLIC_BUILD: process.env.VERCEL_GIT_COMMIT_SHA || '' },
   images: { unoptimized: true },
   // Don't write AGENTS.md files into the project on dev start.
   agentRules: false,
