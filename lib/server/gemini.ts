@@ -31,7 +31,7 @@ export class BusyError extends Error {
   constructor(message: string) { super(message); this.name = 'BusyError'; }
 }
 
-const HEADER_MS = 12_000;
+const HEADER_MS = 15_000;
 // Once the AI has said it's busy, don't make the next learner wait through the same failure:
 // for a while every call answers "busy" at once (a used-up daily quota lasts much longer than a per-minute limit).
 let busyUntil = 0;
@@ -57,7 +57,7 @@ async function call(path: string, body: Record<string, unknown>, signal?: AbortS
       try {
         r = await fetch(`${BASE}/${env.geminiModel}:${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey }, body: JSON.stringify(b), signal: both });
       } catch (e) {
-        if (stall.signal.aborted && !signal?.aborted) throw markBusy(`Gemini: no answer in ${HEADER_MS / 1000}s.`, 45_000);
+        if (stall.signal.aborted && !signal?.aborted) throw markBusy(`Gemini: no answer in ${HEADER_MS / 1000}s.`, 20_000);
         throw e;
       } finally { clearTimeout(timer); }
       if (![429, 500, 503].includes(r.status) || attempt >= 1 || signal?.aborted) return r;
