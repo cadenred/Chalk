@@ -19,7 +19,7 @@ import { useBack } from '@/lib/client/back';
 import { googleSignIn } from '@/lib/client/signin';
 import { GoogleG } from './GoogleG';
 import { AgreeLine } from './LegalPage';
-import { FailAsk, RatePanel, ReportSheet } from './Feedback';
+import { RatePanel, ReportSheet } from './Feedback';
 import { ChooseSheet, ConfirmCostSheet, ContinueSheet, DirectionCard, DirectionSheet, NewTopicSheet, TopicCard } from './Steer';
 import { MicBar } from './MicBar';
 import { Tracker, type TrackKind } from '@/lib/client/track';
@@ -579,7 +579,6 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
                   <h3>{card.step != null ? 'Hit a snag' : 'That didn\u2019t work'}</h3>
                   <p>{card.message}</p>
                   {card.detail && <p className="small detail">{card.detail}</p>}
-                  {meta && !pvCard && config?.mode === 'full' && card.code !== 'guest_limit' && <FailAsk lesson={meta.id} step={card.step ?? null} />}
                   {card.step != null ? (
                     <div className="row">
                       {card.code === 'busy_upgrade' && <button className="btn pri" onClick={() => router.push('/credits')}>Upgrade</button>}
