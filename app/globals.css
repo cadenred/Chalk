@@ -540,9 +540,12 @@ html[data-theme="light"] .onb-art.line { background: transparent; padding: 0; }
 @media (max-height: 640px) { .onb h1 b { font-size: 32px; } .onb-sub { display: none; } }
 
 /* Account: delete row, monochrome (no red), set apart at the bottom */
-.rows.danger { margin-top: 26px; background: transparent; }
-.rows.danger li > button { justify-content: center; color: var(--dim); font-weight: 600; }
-.rows.danger li > button:hover { background: var(--panel); color: var(--ink); }
+.rows.danger { margin-top: 72px; margin-bottom: 24px; background: transparent; }
+/* red is only for deleting the account */
+.rows.danger li > button { justify-content: center; color: #e0564f; font-weight: 600; background: var(--panel); }
+.rows.danger li > button:hover { background: var(--panel2); color: #e0564f; }
+.btn.danger { background: #c8372f; color: #fff; border: 0; }
+.btn.danger:disabled { opacity: .45; }
 .sheet .field { display: block; margin: 14px 0 4px; }
 .sheet .field input { background: var(--panel2); color: var(--ink); }
 .sheet .field input::placeholder { color: var(--faint); }

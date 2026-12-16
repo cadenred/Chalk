@@ -105,11 +105,12 @@ export default function Account() {
         {signedIn && <li><button onClick={signOut}><span className="ic"><Icon name="back" /></span>Sign out</button></li>}
       </ul>
 
+      {hint && <p className="acct-hint">{hint}</p>}
+
       {signedIn && (me?.unlimited
         ? <p className="acct-hint">Owner accounts can&rsquo;t be deleted from the app.</p>
         : <ul className="rows danger"><li><button onClick={() => { setDel(true); setTyped(''); setDelErr(''); }}>Delete account</button></li></ul>)}
 
-      {hint && <p className="acct-hint">{hint}</p>}
 
       {del && (
         <>
@@ -117,12 +118,12 @@ export default function Account() {
           <div className="sheet" role="dialog" aria-label="Delete account">
             <div className="grab" />
             <h3 className="hand">Delete your account?</h3>
-            <p className="muted">This removes your sign-in, your progress, your questions and any time left on your pass. It can&rsquo;t be undone. Lessons you added to the library stay there for others, without your name. Payment records are kept for accounting, without your name, email or number. A new account on this phone shares the same daily free lessons.</p>
+            <p className="muted">This deletes your account and progress for good.</p>
             <label className="field"><input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Type DELETE to confirm" aria-label="Type DELETE to confirm" autoCapitalize="characters" autoComplete="off" /></label>
             {delErr && <p className="muted" aria-live="polite">{delErr}</p>}
             <div className="row">
               <button className="btn" onClick={() => setDel(false)} disabled={delBusy}>Cancel</button>
-              <button className="btn pri" onClick={deleteAccount} disabled={delBusy || typed.trim() !== 'DELETE'}>{delBusy ? 'Deleting…' : 'Delete for good'}</button>
+              <button className="btn danger" onClick={deleteAccount} disabled={delBusy || typed.trim() !== 'DELETE'}>{delBusy ? 'Deleting…' : 'Delete for good'}</button>
             </div>
           </div>
         </>
