@@ -24,10 +24,8 @@ function useNewFeedback(on: boolean): number {
   }, [on]);
   useEffect(() => {
     if (!on) return;
-    let since = '';
-    try { since = localStorage.getItem('chalk_admin_fb_seen') || ''; } catch { /* ignore */ }
     let off = false;
-    fetch('/api/admin/feedback/new?since=' + encodeURIComponent(since), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (!off && j) setN(j.count || 0); }).catch(() => {});
+    fetch('/api/admin/feedback/new', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => { if (!off && j) setN(j.count || 0); }).catch(() => {});
     return () => { off = true; };
   }, [on, t]);
   return n;

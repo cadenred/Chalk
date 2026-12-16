@@ -40,6 +40,18 @@ const OFFLINE_CONFIG: ClientConfig = { mode: 'full', tts: false, stt: false, ai:
 /** Short one-liners are a small pill; anything longer is a calm panel (no buttons, it leaves by itself). */
 const isLong = (m: string) => m.trim().split(/\s+/).length > 6;
 
+/** True when the browser holds a real (not guest) sign-in. The session cookie is readable; its user says if it's anonymous. */
+function realSession(): boolean {
+  try {
+    const parts = document.cookie.split(/;\s*/).filter((c) => /^sb-[^=]*-auth-token(\.\d+)?=/.test(c)).sort();
+    if (!parts.length) return false;
+    let v = parts.map((c) => decodeURIComponent(c.slice(c.indexOf('=') + 1))).join('');
+    if (v.startsWith('base64-')) v = atob(v.slice(7).replace(/-/g, '+').replace(/_/g, '/'));
+    const u = JSON.parse(v)?.user;
+    return !!u && !u.is_anonymous;
+  } catch { return false; }
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<ClientConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -82,7 +94,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // Show the app at once from the last copy (works offline and on slow networks), then refresh.
     const c0 = cached<ClientConfig>(CFG_KEY), m0 = cached<Me>(ME_KEY);
     if (c0) { setConfig(c0); setServerTts(c0.tts); }
-    if (m0) setMe(m0);
+    // A saved "signed out" or "guest" copy is wrong right after signing in: skip it and wait for the real answer
+    // (the page shows its empty shell meanwhile, not a Log in button that vanishes a second later).
+    if (m0 && !(!m0.signedIn && realSession())) setMe(m0);
     fetchT('/api/config', {}, 8000, true).then((r) => r.json()).then((c: ClientConfig) => { setConfig(c); setServerTts(c.tts); keep(CFG_KEY, c); })
       .catch(() => setConfig((cur) => cur ?? OFFLINE_CONFIG));
     refreshMe();
