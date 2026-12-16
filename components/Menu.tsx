@@ -63,18 +63,27 @@ export function Menu() {
     return () => { document.removeEventListener('pointerdown', h); document.removeEventListener('keydown', k); };
   }, [open]);
   useEffect(() => { setOpen(false); setGoing(null); }, [path]);
+  // load the menu's screens ahead of the tap, so they open at once
+  useEffect(() => { if (open) ['/library', '/lessons', '/account'].forEach((h) => router.prefetch(h)); }, [open, router]);
+  // A tapped row stays lit until its page is up. If the page hasn't come after a few seconds (slow network, or an old saved
+  // copy of the app talking to a newer server), load it the plain way instead of leaving the row lit and nothing happening.
+  const tap = (href: string) => {
+    setGoing(href);
+    const from = location.pathname;
+    window.setTimeout(() => { if (location.pathname === from && !document.hidden) location.assign(href); }, 4000);
+  };
   return (
     <div ref={ref}>
       <nav className={'menu' + (open ? '' : ' off')} aria-label="Menu" aria-hidden={!open}>
         <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); if (path === '/') document.getElementById('q')?.focus(); else router.push('/?new=1'); }}>
           <span className="ic"><Icon name="lesson" /></span>New lesson
         </button>
-        <Link tabIndex={open ? 0 : -1} href="/library" className={going === "/library" ? "go" : undefined} onClick={() => setGoing("/library")}><span className="ic"><Icon name="book" /></span>Library</Link>
-        <Link tabIndex={open ? 0 : -1} href="/lessons" className={going === "/lessons" ? "go" : undefined} onClick={() => setGoing("/lessons")}><span className="ic"><Icon name="list" /></span>My lessons</Link>
+        <Link tabIndex={open ? 0 : -1} href="/library" className={going === "/library" ? "go" : undefined} onClick={() => tap("/library")}><span className="ic"><Icon name="book" /></span>Library</Link>
+        <Link tabIndex={open ? 0 : -1} href="/lessons" className={going === "/lessons" ? "go" : undefined} onClick={() => tap("/lessons")}><span className="ic"><Icon name="list" /></span>My lessons</Link>
         <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); setNews(true); }}>
           <span className="ic"><Icon name="news" /></span>What&rsquo;s new{unseen > 0 || pvm === 'newdot' ? <i className="newdot" aria-label="New" /> : null}
         </button>
-        <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => setGoing("/account")}><span className="ic"><Icon name="user" /></span>Account{fbNew > 0 ? <i className="newdot" aria-label="New feedback" /> : planTag ? <em className={lastDays ? 'hi' : undefined}>{planTag}</em> : null}</Link>
+        <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => tap("/account")}><span className="ic"><Icon name="user" /></span>Account{fbNew > 0 ? <i className="newdot" aria-label="New feedback" /> : planTag ? <em className={lastDays ? 'hi' : undefined}>{planTag}</em> : null}</Link>
         {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Chalk</button> : null}
       </nav>
       {showUpgrade && !open && <Link href="/credits" className="upgrade">Upgrade</Link>}
