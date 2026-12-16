@@ -26,7 +26,7 @@ html[data-theme="light"] {
   --ptr-fill: #161617; --ptr-stroke: #fcfcfa; --srcbg: rgba(252,252,250,.86); --srcfg: #161617;
 }
 html[data-theme="light"] .round.silver { box-shadow: 0 6px 16px rgba(0,0,0,.18); }
-html[data-theme="light"] .menu, html[data-theme="light"] .toast { box-shadow: 0 16px 40px rgba(0,0,0,.14); }
+html[data-theme="light"] .menu { box-shadow: 0 16px 40px rgba(0,0,0,.14); }
 html[data-theme="light"] .ld-demo { box-shadow: 0 24px 50px rgba(0,0,0,.16); }
 html[data-theme="light"] .think .bub { box-shadow: 0 8px 22px rgba(0,0,0,.1); }
 .ptr path { fill: var(--ptr-fill); stroke: var(--ptr-stroke); }
@@ -245,8 +245,9 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 .inp::placeholder { color: var(--faint); }
 .err { color: var(--sub); font-size: 14px; min-height: 20px; margin: 10px 4px 0; }
 
-.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%,20px); background: var(--silver); color: var(--on-silver); padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: .25s; z-index: 30; pointer-events: none; max-width: 90vw; text-align: center; box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+.toast { position: fixed; left: 50%; bottom: 28px; transform: translate(-50%,16px); background: var(--ink); color: var(--bg); padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500; opacity: 0; transition: opacity .22s, transform .22s; z-index: 30; pointer-events: none; max-width: 90vw; text-align: center; }
 .toast.on { opacity: 1; transform: translate(-50%,0); }
+.toast.long { background: var(--panel2); color: var(--ink); border-radius: 26px; padding: 16px 20px; width: min(340px, 90vw); text-align: left; line-height: 1.45; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; animation: none !important; } }
 
 /* waiting bubble */
@@ -436,7 +437,7 @@ html[data-theme="light"] .plan.rec .tag { background: #f6f6f6; color: #161617; }
 .plan .more b { font-weight: 600; }
 .plan .upbtn { margin-top: 8px; height: 50px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 16px; background: var(--ink); color: var(--bg); cursor: pointer; }
 .plan.rec .upbtn { background: var(--on-silver); color: var(--chalk); }
-html[data-theme="light"] .plan.rec .upbtn { color: #f6f6f6; }
+html[data-theme="light"] .plan.rec .upbtn { color: #161617; }
 @media (hover: hover) {
   .plan:not(.rec):hover { background: var(--surface2); }
   .plan.rec:hover { box-shadow: 0 16px 38px rgba(0,0,0,.34); }

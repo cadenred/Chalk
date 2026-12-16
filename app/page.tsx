@@ -19,7 +19,7 @@ import { PassLapseSheet } from '@/components/Feedback';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
 
-interface Hit { id: string; title: string; score?: number }
+interface Hit { same?: boolean; id: string; title: string; query?: string; score?: number }
 
 function Home() {
   const { config, me, refreshMe, toast, supabase } = useApp();
@@ -27,6 +27,7 @@ function Home() {
   const sp = useSearchParams();
   const [q, setQ] = useState(sp.get('q') || '');
   const [hit, setHit] = useState<Hit | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
   const [pvMic, setPvMic] = useState(false); // owner preview of the listening bar
   const [sheet, setSheet] = useState<{ text: string; clarify?: Clarify; guest?: boolean } | null>(null);
@@ -58,7 +59,7 @@ function Home() {
     const t = setTimeout(() => {
       fetch('/api/lessons?q=' + encodeURIComponent(text), { signal: ctl.signal }).then((r) => r.json()).then((j) => {
         const top = (j.items as Hit[] | undefined)?.[0];
-        setHit(top && (top.score ?? 0) >= 0.5 ? top : null);
+        setHit(top && (top.score ?? 0) >= 0.5 ? { ...top, same: sameLesson(text, top) } as Hit : null);
       }).catch(() => {});
     }, 350);
     return () => { clearTimeout(t); ctl.abort(); };
@@ -283,7 +284,7 @@ function Home() {
           )}
         </form>
         <button className={'libhit' + (hit ? ' on' : '')} onClick={() => hit && router.push(`/l/${hit.id}`)} tabIndex={hit ? 0 : -1}>
-          Already in the library. Watch it now
+          {hit?.same ? 'Already in the library. Watch it now' : 'A related lesson is in the library. Watch it'}
         </button>
       </div>
 
@@ -299,7 +300,7 @@ function Home() {
             </p>
             <div className="row" style={{ marginTop: 12 }}>
               {(isIOS() || isAndroid()) && <button className="btn pri" onClick={() => openElsewhere(checkFailed)}>{isIOS() ? 'Open in Safari' : 'Open in Chrome'}</button>}
-              <button className="btn" onClick={async () => toast((await copyLink(checkFailed)) ? 'Link copied. Paste it into your browser.' : 'Couldn\u2019t copy. Long-press the address bar instead.')}>Copy link</button>
+              <button className="btn" onClick={async () => { const ok = await copyLink(checkFailed); setCopied(ok ? 'Copied' : 'Long-press the address bar'); setTimeout(() => setCopied(null), 2000); }}>{copied ?? 'Copy link'}</button>
             </div>
             <div className="row" style={{ marginTop: 10 }}>
               <button className="btn" disabled={busy} onClick={() => { const t = checkFailed; setCheckFailed(null); setSheet({ text: t, guest: true }); }}>Try again</button>
@@ -344,9 +345,9 @@ function Home() {
             ) : (
               <>
                 <h3>&ldquo;{sheet.text}&rdquo;</h3>
-                <p className="muted">{sheet.guest ? (hit ? 'This one is already in the library, free to watch. Or try a new lesson of your own, no sign-in needed.' : 'Your free try. No sign-in needed.') : note}</p>
+                <p className="muted">{sheet.guest ? (hit?.same ? 'This one is already in the library, free to watch. Or try a new lesson of your own, no sign-in needed.' : 'Your free try. No sign-in needed.') : note}</p>
                 <div className="row">
-                  {sheet.guest && hit ? <button className="btn" onClick={() => router.push(`/l/${hit.id}`)}>Watch it free</button> : <button className="btn" onClick={() => setSheet(null)}>Cancel</button>}
+                  {sheet.guest && hit?.same ? <button className="btn" onClick={() => router.push(`/l/${hit.id}`)}>Watch it free</button> : <button className="btn" onClick={() => setSheet(null)}>Cancel</button>}
                   {canStart || sheet.guest ? (
                     <button className="btn pri" disabled={busy} onClick={() => start(sheet.text)}>{busy ? 'Starting…' : 'Start lesson'}</button>
                   ) : (
@@ -373,6 +374,16 @@ function openElsewhere(q: string) {
   if (isAndroid()) location.href = `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(u.href)};end`;
   else if (isIOS()) location.href = `x-safari-https://${u.host}${u.pathname}${u.search}`;
 }
+// "Same lesson" only when the words of the question and the lesson really overlap; a looser match is just "related".
+const STOP = new Set(['a','an','the','of','to','in','on','for','and','or','is','are','how','what','why','does','do','me','my','about','explain','teach','show','with','can','you','i']);
+const words = (t: string) => new Set(t.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w && !STOP.has(w)));
+function overlap(a: Set<string>, b: Set<string>) { if (!a.size || !b.size) return 0; let n = 0; a.forEach((w) => { if (b.has(w)) n++; }); return n / Math.max(a.size, b.size); }
+function sameLesson(q: string, h: { title: string; query?: string; score?: number }) {
+  if ((h.score ?? 0) >= 2) return true;
+  const a = words(q);
+  return Math.max(overlap(a, words(h.title)), overlap(a, words(h.query || ''))) >= 0.6;
+}
+
 async function copyLink(q: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(lessonLink(q)); return true; } catch { return false; }
 }

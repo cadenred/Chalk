@@ -37,6 +37,9 @@ const ME_KEY = 'chalk_me';
 /** Used only when the app has never reached the server on this phone: enough to draw every screen. */
 const OFFLINE_CONFIG: ClientConfig = { mode: 'full', tts: false, stt: false, ai: true, payments: false, plans: [] };
 
+/** Short one-liners are a small pill; anything longer is a calm panel (no buttons, it leaves by itself). */
+const isLong = (m: string) => m.trim().split(/\s+/).length > 6;
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<ClientConfig | null>(null);
   const [me, setMe] = useState<Me | null>(null);
@@ -50,7 +53,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setToastMsg(m);
     setToastOn(true);
     clearTimeout(tRef.current);
-    tRef.current = window.setTimeout(() => setToastOn(false), 2600);
+    tRef.current = window.setTimeout(() => setToastOn(false), isLong(m) ? 4200 : 2600);
   }, []);
 
   const refreshMe = useCallback(async () => {
@@ -236,7 +239,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       <InstallSheet />
       <HoverNames />
       <NewsPopup />
-      <div className={'toast' + (toastOn ? ' on' : '')} role="status" aria-live="polite">{toastMsg}</div>
+      <div className={'toast' + (isLong(toastMsg) ? ' long' : '') + (toastOn ? ' on' : '')} role="status" aria-live="polite">{toastMsg}</div>
     </Ctx.Provider>
   );
 }
