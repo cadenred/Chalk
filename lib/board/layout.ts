@@ -31,6 +31,25 @@ export function specBox(s: Record<string, unknown>): Box | null {
   return null;
 }
 
+/** Thin boxes along a line, arrow or outline, so text placed later doesn't sit on top of it. */
+export function lineBoxes(s: Record<string, unknown>): Box[] {
+  const t = s.type ?? s.shape;
+  const pt = (v: unknown): [number, number] | null => Array.isArray(v) && typeof v[0] === 'number' && typeof v[1] === 'number' && isFinite(v[0]) && isFinite(v[1]) ? [v[0], v[1]] : null;
+  let p: ([number, number] | null)[] = [];
+  if (t === 'line' || t === 'polygon' || t === 'curve') p = Array.isArray(s.points) ? s.points.slice(0, 40).map(pt) : [];
+  else if (t === 'arrow') p = [pt(s.from), pt(s.to)];
+  else return [];
+  if (t === 'polygon' || s.closed === true) p = [...p, p[0]];
+  const out: Box[] = [];
+  for (let i = 0; i + 1 < p.length; i++) {
+    const a = p[i], b = p[i + 1];
+    if (!a || !b) continue;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.min(60, Math.ceil(len / 12)));
+    for (let k = 0; k <= n; k++) { const x = a[0] + ((b[0] - a[0]) * k) / n, y = a[1] + ((b[1] - a[1]) * k) / n; out.push({ x: x - 6, y: y - 4, w: 12, h: 8 }); }
+  }
+  return out;
+}
+
 function wrap(text: string, size: number, maxW: number, wide = false): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];

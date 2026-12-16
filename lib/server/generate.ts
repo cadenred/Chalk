@@ -7,7 +7,7 @@ import { createHash } from 'crypto';
 import type { BoardEl, Cmd, Line, Outline, Seg, Step } from '../types';
 import { BOARD_H, BOARD_W } from '../types';
 import { shapeToElements, type ShapeSpec } from '../board/shapes';
-import { layoutText, specBox, type Box } from '../board/layout';
+import { layoutText, specBox, lineBoxes, type Box } from '../board/layout';
 import { layoutCircuit } from '../circuit/layout';
 import { simulate } from '../circuit/sim';
 import { JsonObjects, streamWithTools, type ToolDef } from './ai';
@@ -385,6 +385,7 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
   if (els) els = els.flatMap((e) => (e.type === 'text' && (!e.auto || spec.shape === 'icon') ? layoutText(e, placed) : [e]));
   if (els) add(els);
   if (sb) placed.push(sb); // later text keeps clear of it
+  placed.push(...lineBoxes(spec as unknown as Record<string, unknown>)); // ...and of lines and arrows
   return out;
 }
 
