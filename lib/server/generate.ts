@@ -382,7 +382,7 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
   }
   let els = shapeToElements(spec);
   // keep text on the board and clear of icons, pictures and other text
-  if (els) els = els.flatMap((e) => (e.type === 'text' && !e.auto ? layoutText(e, placed) : [e]));
+  if (els) els = els.flatMap((e) => (e.type === 'text' && (!e.auto || spec.shape === 'icon') ? layoutText(e, placed) : [e]));
   if (els) add(els);
   if (sb) placed.push(sb); // later text keeps clear of it
   return out;
