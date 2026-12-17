@@ -60,7 +60,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   }
   const said = body.said;
   return ndjson(async (emit, signal) => {
-    await generateAside({ kind: 'ask', emit, signal, prompt: askPrompt(ctx.title, ctx.step.title, question, said, body.board, ctx.refs, earlier) });
+    await generateAside({ kind: 'ask', refs: ctx.refs, emit, signal, prompt: askPrompt(ctx.title, ctx.step.title, question, said, body.board, ctx.refs, earlier) });
     emit({ type: 'end' });
   }, req);
 }

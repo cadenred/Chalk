@@ -44,7 +44,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   const mentions = body.mentions;
   return ndjson(async (emit, signal) => {
     const segs = await generateAside({
-      kind: 'explain', label, emit, signal, storeAudioUnder: `${id}/aside/explain-${idx}`,
+      kind: 'explain', label, refs: ctx.refs, emit, signal, storeAudioUnder: `${id}/aside/explain-${idx}`,
       prompt: explainPrompt(ctx.title, ctx.step.title, ref, label, mentions, ctx.refs),
     });
     if (segs.length) await store.saveAside(id, idx, 'explain', ref, segs);

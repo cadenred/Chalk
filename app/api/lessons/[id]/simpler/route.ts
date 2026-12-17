@@ -37,7 +37,7 @@ async function handle(req: Request, { params }: { params: Promise<{ id: string }
   await applyPriority({ userId: user?.id, owner: user?.owner, guest: user?.guest, aiMode: user?.aiMode, lessonId: id }).catch(() => {});
   return ndjson(async (emit, signal) => {
     const segs = await generateAside({
-      kind: 'simpler', emit, signal, storeAudioUnder: `${id}/aside/simpler-${idx}`,
+      kind: 'simpler', refs: ctx.refs, emit, signal, storeAudioUnder: `${id}/aside/simpler-${idx}`,
       prompt: simplerPrompt(ctx.title, ctx.step.title, ctx.step.segs.map((s) => s.say), ctx.refs),
     });
     if (segs.length) await store.saveAside(id, idx, 'simpler', '', segs);

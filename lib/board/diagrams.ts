@@ -400,6 +400,14 @@ const DIAGRAMS: Record<string, (o: O) => Diagram> = {
 };
 export const DIAGRAM_NAMES = Object.keys(DIAGRAMS);
 
+/** The named parts of a diagram (id suffix and what it is called), so the narration can be tied to them. */
+export function diagramParts(s: O): { name: string; label: string }[] {
+  const key = String(s.name ?? s.diagram ?? '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  const make = DIAGRAMS[key];
+  if (!make) return [];
+  try { return make(s).parts.map((p) => ({ name: p.name, label: p.label })); } catch { return []; }
+}
+
 /**
  * Build a diagram into board elements. `labels` true labels every part; a list labels only those.
  */
