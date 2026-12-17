@@ -1,30 +1,13 @@
-/* Snap a question: read a photo into a small JPEG, keep the questions found for this visit, and
-   (for "Solve all") write the rest of the answers in the background so each opens instantly. */
+/* Snap a question: read a photo into a small JPEG, and (for "Solve all") write the rest of a snapped lesson in the background. */
+import { SOLVE_SEP } from '../solve';
 
 export interface SnapQuestion { n: string; text: string; preview: string }
-export interface SnapSet { questions: SnapQuestion[]; lessons: Record<number, string>; done: number[]; all?: 'running' | 'stopped' | 'finished'; note?: string }
 
-const KEY = 'chalk_snap';
-
-export function loadSnap(): SnapSet | null {
-  try { const s = sessionStorage.getItem(KEY); return s ? (JSON.parse(s) as SnapSet) : null; } catch { return null; }
-}
-export function saveSnap(s: SnapSet | null) {
-  try { if (s) sessionStorage.setItem(KEY, JSON.stringify(s)); else sessionStorage.removeItem(KEY); } catch { /* ignore */ }
-}
-export function patchSnap(fn: (s: SnapSet) => void) {
-  const s = loadSnap();
-  if (!s) return null;
-  fn(s);
-  saveSnap(s);
-  return s;
-}
-/** The snapped question this lesson belongs to (matched by id), if any. */
-export function snapIndexOf(lessonId: string, slug?: string) {
-  const s = loadSnap();
-  if (!s) return -1;
-  for (const [i, id] of Object.entries(s.lessons)) if (id === lessonId || (slug && id === slug)) return Number(i);
-  return -1;
+/** One lesson for the whole photo: the opened question first, then the rest in page order. Each is "Q<number>: text". */
+export function snapQuery(qs: SnapQuestion[], first: number) {
+  const per = Math.max(120, Math.floor(4300 / qs.length) - 14);
+  const item = (q: SnapQuestion) => `Q${q.n.replace(/[^\w.()-]/g, '') || '?'}: ${q.text.slice(0, per)}`;
+  return [qs[first], ...qs.filter((_, i) => i !== first)].map(item).join(SOLVE_SEP);
 }
 
 /** Shrinks a photo to a JPEG data URL (long side 1600px) so it uploads fast on a phone connection. */
@@ -49,38 +32,24 @@ export async function readPhoto(file: File): Promise<string> {
   } finally { URL.revokeObjectURL(url); }
 }
 
-let running = false;
+const running = new Set<string>();
 /**
- * "Solve all": writes every question that isn't written yet, one at a time, in the background.
- * Each one is started the normal way, so each uses a lesson like any other (stops when the day's lessons run out).
- * It keeps going while the student reads another answer; they still open one question at a time.
+ * "Solve all": writes every step of the lesson (all questions) in the background, so each question opens instantly.
+ * It keeps going while the student works through one question; they still open one question at a time.
  */
-export async function solveAll() {
-  if (running) return;
-  running = true;
-  patchSnap((s) => { s.all = 'running'; s.note = undefined; });
+export async function writeRest(lessonId: string) {
+  if (running.has(lessonId)) return;
+  running.add(lessonId);
   try {
-    for (;;) {
-      const s = loadSnap();
-      if (!s || s.all !== 'running') break;
-      const i = s.questions.findIndex((_, k) => !s.lessons[k]);
-      if (i < 0) { patchSnap((x) => { x.all = 'finished'; }); break; }
-      const r = await fetch('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: s.questions[i].text, solve: true }) }).catch(() => null);
-      const j = r ? await r.json().catch(() => ({})) : {};
-      if (!r || !r.ok || !j.id) { patchSnap((x) => { x.all = 'stopped'; x.note = r?.status === 402 || r?.status === 429 ? 'That used up today\u2019s lessons. The rest open when you pick them, or tomorrow.' : 'Couldn\u2019t write the rest. Pick one to open it.'; }); break; }
-      patchSnap((x) => { x.lessons[i] = j.id; });
-      // write every step now, so it opens instantly
-      let total = 1;
-      for (let n = 0; n < total; n++) {
-        const st = await fetch(`/api/lessons/${j.id}/steps/${n}`).catch(() => null);
-        if (!st || !st.ok) break;
-        const text = await st.text().catch(() => '');
-        if (n === 0) {
-          const o = text.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((l) => l && l.type === 'outline');
-          if (o && Array.isArray(o.chapters)) total = o.chapters.reduce((t: number, c: { steps?: unknown[] }) => t + (c.steps?.length || 0), 0) || 1;
-        }
+    let total = 1;
+    for (let n = 0; n < total && n < 80; n++) {
+      const st = await fetch(`/api/lessons/${lessonId}/steps/${n}`).catch(() => null);
+      if (!st || !st.ok) break;
+      const text = await st.text().catch(() => '');
+      if (n === 0) {
+        const o = text.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).find((l) => l && l.type === 'outline');
+        if (o && Array.isArray(o.chapters)) total = o.chapters.reduce((t: number, c: { steps?: unknown[] }) => t + (c.steps?.length || 0), 0) || 1;
       }
     }
-  } finally { running = false; }
+  } finally { running.delete(lessonId); }
 }
-export function stopSolveAll() { patchSnap((s) => { if (s.all === 'running') s.all = 'stopped'; }); }

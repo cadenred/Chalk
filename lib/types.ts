@@ -205,6 +205,8 @@ export interface LessonMeta {
   hidden?: boolean;
   /** Why it's hidden: 'personal' is a learner's own copy of a lesson. */
   hiddenReason?: string;
+  /** Snapped questions: one chapter per question, each worked and checked. */
+  solve?: boolean;
   /** Static demo lessons carry their steps and tap explanations inline. */
   demo?: boolean;
 }

@@ -16,8 +16,8 @@ import { als } from './usage-scope';
 import { resolveImage } from './images';
 import { Catalog } from './pointer';
 import { buildMap } from './maps';
-import { LESSON_SYSTEM, SOLVE_NOTE, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
-import { isSolve, plainQuery } from '../solve';
+import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt, solveNote } from './prompts';
+import { isSolve, plainQuery, solveQuestions } from '../solve';
 import { store, slugify, type LessonRow } from './store';
 import { voiceSeg } from './voice';
 import { fakeStream } from './fake';
@@ -177,7 +177,9 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
   }
   const ids = new Set<string>();
   const tStart = Date.now();
-  const prev = idx > 0 ? (await store.allSteps(lesson.id)).filter((s) => s.index < idx) : [];
+  const sq = isSolve(lesson.query) ? solveQuestions(lesson.query) : null; // snapped questions: one chapter each, independent of each other
+  const prev = idx > 0 ? (await store.allSteps(lesson.id)).filter((s) => s.index < idx && (!sq || s.chapter === step.chapter)) : [];
+  const chapterFirst = () => !!sq && (idx === 0 || !outline || stepMeta(outline)[idx - 1]?.chapter !== stepMeta(outline)[idx]?.chapter);
   prev.forEach((s) => s.elements.forEach((e) => ids.add(e.id)));
   const q = new Ordered(emit);
   let segK = 0;
@@ -203,7 +205,7 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
         return;
       }
       case 'step': {
-        step.clear = idx === 0 ? true : !!o.clear;
+        step.clear = idx === 0 ? true : !!o.clear || chapterFirst();
         if (!step.title && typeof o.title === 'string') step.title = o.title;
         q.push([{ type: 'step', index: idx, chapter: step.chapter, title: step.title, clear: step.clear }]);
         return;
@@ -259,6 +261,7 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
         return;
       }
       case 'recap': {
+        if (sq) return;
         const items = (Array.isArray(o.items) ? o.items : []).map(String).filter(Boolean).slice(0, 4);
         if (items.length) { step.recap = items; q.push([{ type: 'recap', items }]); }
         return;
@@ -281,11 +284,11 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
   if (env.fakeAi) {
     await fakeStream(lesson.query, idx, onText, ac.signal);
   } else {
-    const q0 = plainQuery(lesson.query);
-    const solveNote = isSolve(lesson.query) ? `\n\n${SOLVE_NOTE}` : '';
+    const q0 = sq ? (idx === 0 && !outline ? sq.join('\n\n') : sq[Math.min(step.chapter, sq.length - 1)]) : plainQuery(lesson.query);
+    const sn = sq ? `\n\n${solveNote({ count: sq.length, first: chapterFirst(), last: outline ? isChapterEnd(outline, idx) : null })}${idx === 0 && !outline ? `\n- Outline: exactly ${sq.length} chapter${sq.length === 1 ? '' : 's'}, one per question in the order given, each titled "Question <the number after Q in that question\u2019s text>: <a few words on what it asks>", with 3 to 6 steps each. Step 0 is the first step of the first question.` : ''}` : '';
     const base = idx === 0 && !outline
-      ? outlineAndFirstStepPrompt(q0) + solveNote
-      : nextStepPrompt(lesson.guide ? `${q0}\n\nWhat the learner asked for along the way (follow it closely for this and every later step):\n${lesson.guide}` : q0, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)') + solveNote;
+      ? outlineAndFirstStepPrompt(q0) + sn
+      : nextStepPrompt(lesson.guide ? `${q0}\n\nWhat the learner asked for along the way (follow it closely for this and every later step):\n${lesson.guide}` : q0, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)') + sn;
     const prompt = nudge ? `${base}\n\n${nudge}` : base;
     try {
       await streamWithTools({
@@ -411,7 +414,7 @@ export async function runStep(lesson: LessonRow, idx: number, emit: (l: Line) =>
   const { step, outline } = await generateStep(lesson, idx, emit, signal);
   await store.saveStep(lesson.id, idx, step);
   const total = stepMeta(outline!).length;
-  if (idx + 1 >= total) {
+  if (idx + 1 >= total || isSolve(lesson.query)) {
     const steps = await store.allSteps(lesson.id);
     if (steps.length >= total) {
       const dur = Math.round(steps.reduce((t, s) => t + s.segs.reduce((u, g) => u + g.say.split(' ').length / 2.6 + 0.6, 0), 0));

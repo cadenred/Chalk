@@ -18,7 +18,7 @@ import { refillIn } from '@/lib/client/refill';
 import { googleSignIn } from '@/lib/client/signin';
 import { turnstileCheck, type CheckFail } from '@/lib/client/turnstile';
 import { PassLapseSheet } from '@/components/Feedback';
-import { loadSnap, patchSnap, readPhoto, saveSnap, solveAll, stopSolveAll, type SnapSet } from '@/lib/client/snap';
+import { readPhoto, snapQuery, writeRest, type SnapQuestion } from '@/lib/client/snap';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
 
@@ -45,24 +45,11 @@ function Home() {
   const pick = useRef<HTMLInputElement>(null); // choose from the gallery
   const shoot = useRef<HTMLInputElement>(null); // take a new photo
   const [source, setSource] = useState(false);
-  const [snap, setSnap] = useState<SnapSet | null>(null);
+  const [snap, setSnap] = useState<SnapQuestion[] | null>(null);
   const [snapState, setSnapState] = useState<null | 'reading' | 'list' | 'none' | 'error'>(null);
   const [snapMsg, setSnapMsg] = useState('');
 
   useEffect(() => { if (sp.get('new') || sp.get('q')) ta.current?.focus(); }, [sp]);
-  // back from a worked question: show the list again
-  useEffect(() => {
-    if (sp.get('snap') !== '1') return;
-    const s = loadSnap();
-    if (s?.questions.length) { setSnap(s); setSnapState('list'); }
-  }, [sp]);
-  // while "Solve all" works in the background, keep the list's ticks fresh
-  useEffect(() => {
-    if (snapState !== 'list') return;
-    const t = setInterval(() => { const s = loadSnap(); if (s) setSnap({ ...s }); }, 1500);
-    return () => clearInterval(t);
-  }, [snapState]);
-
   async function snapPhoto(file: File | undefined) {
     if (!file) return;
     if (isOffline()) { toast(OFFLINE_MSG); return; }
@@ -77,48 +64,45 @@ function Home() {
       const r = await fetchT('/api/snap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) }, 60000);
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { setSnapMsg(j.error || 'Creide couldn\u2019t read that photo. Try again.'); setSnapState('error'); return; }
-      const questions = (j.questions ?? []) as SnapSet['questions'];
+      const questions = (j.questions ?? []) as SnapQuestion[];
       if (!questions.length) { setSnapState('none'); return; }
-      const s: SnapSet = { questions, lessons: {}, done: [] };
-      saveSnap(s); setSnap(s);
-      if (questions.length === 1) { setSnapState(null); openSnap(0, s); return; }
+      setSnap(questions);
+      if (questions.length === 1) { setSnapState(null); openSnap(0, questions); return; }
       setSnapState('list');
     } catch (e) {
       setSnapMsg(e instanceof NetError ? e.message : 'Creide couldn\u2019t read that photo. Try another.');
       setSnapState('error');
     }
   }
-  async function openSnap(i: number, s0?: SnapSet) {
-    const s = s0 ?? snap ?? loadSnap();
-    if (!s) return;
-    const existing = s.lessons[i];
-    if (existing) { router.push(`/l/${existing}?live=1`); return; }
+  // One photo is one lesson (one lesson used): each question is a chapter, opened first or picked from the outline later.
+  async function openSnap(i: number, qs0?: SnapQuestion[], all?: boolean) {
+    const qs = qs0 ?? snap;
+    if (!qs) return;
+    const query = snapQuery(qs, i);
     const guest = config?.mode === 'full' && !me?.signedIn;
     setBusy(true);
     try {
       if (guest) {
         const why = await guestLogin();
-        if (why === CHECK_FAILED) { setSnapState(null); setCheckFailed(s.questions[i].text.slice(0, 200)); return; }
-        if (why) { setSnapState(null); setSignWhy(why); setSignIn(s.questions[i].text.slice(0, 200)); return; }
+        if (why === CHECK_FAILED) { setSnapState(null); setCheckFailed(qs[i].text.slice(0, 200)); return; }
+        if (why) { setSnapState(null); setSignWhy(why); setSignIn(qs[i].text.slice(0, 200)); return; }
       }
       unlockAudio();
-      const r = await fetchT('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: s.questions[i].text, solve: true }) }, 25000);
+      const r = await fetchT('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query, solve: true }) }, 25000);
       const j = await r.json().catch(() => ({ error: `The server had a problem (error ${r.status}).` }));
-      if (j.code === 'guest_limit') { refreshMe(); setSnapState(null); setSignWhy(j.why || null); setSignIn(s.questions[i].text.slice(0, 200)); return; }
+      if (j.code === 'guest_limit') { refreshMe(); setSnapState(null); setSignWhy(j.why || null); setSignIn(qs[i].text.slice(0, 200)); return; }
       if (r.status === 402) { router.push('/credits?wall=1'); return; }
       if (r.status === 401) { router.push('/login'); return; }
       if (!r.ok) { toast(j.error || 'Could not start that question.'); return; }
       refreshMe();
       mark('start', { lesson: j.id });
-      const upd = patchSnap((x) => { x.lessons[i] = j.id; });
-      if (upd) setSnap({ ...upd });
       try { sessionStorage.setItem('chalk_t0_' + j.id, String(Date.now())); } catch { /* ignore */ }
+      if (all) setTimeout(() => writeRest(j.id), 4000); // let the first question start first
       router.push(`/l/${j.id}?live=1`);
     } catch (e) {
       toast(e instanceof NetError ? e.message : "Can't reach the server. Check your connection and try again.");
     } finally { setBusy(false); }
   }
-
 
   // grow the textarea
   const grow = () => {
@@ -299,7 +283,7 @@ function Home() {
 
   // Signed-out visitors see the landing page; signed-in users get the search. Wait until we know which.
   // ?landing=1 previews it while signed in. In local mode (no accounts) it shows until "Try it free" is tapped once.
-  const wantsAsk = !!(sp.get('q') || sp.get('new') || sp.get('snap'));
+  const wantsAsk = !!(sp.get('q') || sp.get('new'));
   // Owner previews from Admin: sign-in sheet, a guest who couldn't start, the daily cap message.
   useEffect(() => {
     if (!me?.unlimited) return;
@@ -410,25 +394,21 @@ function Home() {
             )}
             {snapState === 'list' && snap && (
               <>
-                <h3 className="hand">Found {snap.questions.length} question{snap.questions.length === 1 ? '' : 's'}</h3>
-                <p className="muted">Pick one. Each opens as its own lesson, worked out step by step and checked.{snap.done.length ? ` ${snap.done.length} done.` : ''}</p>
+                <h3 className="hand">Found {snap.length} questions</h3>
+                <p className="muted">Pick the one to start with. It&rsquo;s one lesson with a chapter for each question, worked step by step and checked. You choose the next one when you&rsquo;re ready.</p>
                 <div className="snaplist">
-                  {snap.questions.map((q, i) => (
+                  {snap.map((q, i) => (
                     <button key={i} className="snaprow" disabled={busy} onClick={() => openSnap(i)}>
                       <span className="snapn">{q.n}</span>
                       <span className="snapt">{q.preview || q.text.slice(0, 60)}</span>
-                      <span className="snapst">{snap.done.includes(i) ? 'Done' : snap.lessons[i] ? 'Ready' : ''}</span>
                     </button>
                   ))}
                 </div>
-                {snap.note && <p className="muted">{snap.note}</p>}
                 <div className="row">
                   <button className="chip ghost" onClick={() => { setSnapState(null); setSource(true); }}>Another photo</button>
-                  {(me?.pass || me?.unlimited) && snap.all !== 'finished' && (snap.all === 'running'
-                    ? <button className="chip ghost" onClick={() => { stopSolveAll(); }}>Stop writing the rest</button>
-                    : <button className="chip" onClick={() => { solveAll(); }}>Solve all</button>)}
+                  {(me?.pass || me?.unlimited) && <button className="chip" disabled={busy} onClick={() => openSnap(0, undefined, true)}>Solve all</button>}
                 </div>
-                {(me?.pass || me?.unlimited) && snap.all === 'running' && <p className="muted">Writing the rest in the background. Each one still opens when you pick it.</p>}
+                {(me?.pass || me?.unlimited) && <p className="muted">Solve all writes every question in the background, so each opens at once. You still open them one at a time.</p>}
               </>
             )}
           </div>

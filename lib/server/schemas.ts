@@ -9,7 +9,7 @@ import { STUDY_IDS } from '../study';
 const text = (max: number) => z.string().transform((s) => s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max));
 const stepIdx = z.coerce.number().int().min(0).max(40);
 
-export const LessonBody = z.object({ query: text(900), solve: z.boolean().optional() });
+export const LessonBody = z.object({ query: text(4500), solve: z.boolean().optional() });
 export const SnapBody = z.object({ image: z.string().regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).max(3_000_000) });
 export const IntentBody = z.object({ query: text(300) });
 export const AskBody = z.object({

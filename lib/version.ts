@@ -3,4 +3,4 @@
  * (patch for fixes, minor for new features). This is separate from NEXT_PUBLIC_BUILD,
  * which is the commit id the app uses to notice a stale cached copy.
  */
-export const APP_VERSION = '0.10.1';
+export const APP_VERSION = '0.10.2';

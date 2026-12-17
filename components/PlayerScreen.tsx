@@ -20,7 +20,6 @@ import { googleSignIn } from '@/lib/client/signin';
 import { GoogleG } from './GoogleG';
 import { AgreeLine } from './LegalPage';
 import { RatePanel, ReportSheet } from './Feedback';
-import { patchSnap, snapIndexOf } from '@/lib/client/snap';
 import { ChooseSheet, ConfirmCostSheet, ContinueSheet, DirectionCard, DirectionSheet, NewTopicSheet, TopicCard } from './Steer';
 import { MicBar } from './MicBar';
 import { Tracker, type TrackKind } from '@/lib/client/track';
@@ -97,7 +96,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   const [needStart, setNeedStart] = useState(false);
   // Owner previews from Admin (?pv=busy, end_guest, rate…): show that card on top of this lesson.
   const [pv, setPv] = useState<string | null>(null);
-  useEffect(() => { if (meta) setSnapIdx(snapIndexOf(meta.id, meta.slug)); }, [meta]);
+  useEffect(() => { if (!meta?.solve) return; try { setQDone(JSON.parse(localStorage.getItem('chalk_qdone_' + meta.id) || '[]')); } catch { /* ignore */ } }, [meta?.id, meta?.solve]);
   useEffect(() => { if (me?.unlimited) setPv(new URLSearchParams(location.search).get('pv')); }, [me?.unlimited]);
   const [muted, setMuted] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
@@ -116,7 +115,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   const stepRef = useRef(-1);
   const T = (k: TrackKind) => trk.current?.push(k, stepRef.current);
   const [rate, setRate] = useState(false);
-  const [snapIdx, setSnapIdx] = useState(-1); // which snapped question this lesson is (-1: not one)
+  const [qDone, setQDone] = useState<number[]>([]); // snapped questions the student marked done
   const [report, setReport] = useState(false);
   const [steerUi, setSteerUi] = useState<null | 'direction' | 'continue' | { newTopic: string } | { choose: string } | { confirm: string; mode: 'auto' | 'redirect' | 'continue' } | { dir: { text: string; say: string; note: string } } | { topic: { say: string; topic: string } }>(null);
   const [steering, setSteering] = useState(false);
@@ -145,6 +144,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
     const source = meta.demo || staticLesson(id) ? new DemoSource(staticLesson(id) ? id : 'demo') : new NetSource(meta.id, isLive, meta.outline);
     const p = new Player({
       lessonId: meta.id,
+      solve: !!meta.solve,
       title: meta.title,
       board: engine,
       source,
@@ -545,6 +545,20 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
                   </div>
                 </>
               )}
+              {!ns && card?.kind === 'qdone' && (
+                <>
+                  <h3>{card.title || 'Question done'}</h3>
+                  <p>{qDone.includes(card.chapter) ? 'Marked done.' : 'Ask a follow-up about this question any time. Nothing else opens until you choose.'}</p>
+                  <div className="row">
+                    <button className="btn" onClick={() => { T('replay'); P()?.qReplay(); }}>Watch again</button>
+                    <button className="btn" onClick={() => typeQ()}>Ask about it</button>
+                  </div>
+                  <div className="row">
+                    <button className="btn" onClick={() => { const n = qDone.includes(card.chapter) ? qDone : [...qDone, card.chapter]; setQDone(n); try { localStorage.setItem('chalk_qdone_' + meta?.id, JSON.stringify(n)); } catch { /* ignore */ } }}>{qDone.includes(card.chapter) ? 'Done' : 'Mark done'}</button>
+                    <button className="btn pri" onClick={() => setOutlineOpen(true)}>Next question</button>
+                  </div>
+                </>
+              )}
               {!ns && card?.kind === 'break' && (
                 <>
                   <h3>Good place to pause</h3>
@@ -557,21 +571,9 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
               )}
               {!ns && card?.kind === 'end' && (
                 <>
-                  <h3>{snapIdx >= 0 ? 'That\u2019s the answer' : 'That\u2019s the lesson'}</h3>
+                  <h3>That&rsquo;s the lesson</h3>
                   {card.live && <p>{meta?.hidden || pv === 'end_copy' ? (pv === 'end_copy' || meta?.hiddenReason === 'personal' ? 'Saved to My lessons.' : 'This topic stays private, so it isn\u2019t added to the public library.') : 'Your lesson is saved to the library.'}</p>}
-                  {snapIdx >= 0 ? (
-                    <>
-                      <p>Ask a follow-up about this question any time. Nothing opens until you choose.</p>
-                      <div className="row">
-                        <button className="btn" onClick={() => { T('replay'); setRate(false); P()?.jump(0); }}>Watch again</button>
-                        <button className="btn" onClick={() => typeQ()}>Ask about it</button>
-                      </div>
-                      <div className="row">
-                        <button className="btn" onClick={() => { patchSnap((s) => { if (!s.done.includes(snapIdx)) s.done.push(snapIdx); }); router.push('/?snap=1'); }}>Mark done</button>
-                        <button className="btn pri" onClick={() => router.push('/?snap=1')}>Next question</button>
-                      </div>
-                    </>
-                  ) : me?.guest || pv === 'end_guest' ? (
+                  {me?.guest || pv === 'end_guest' ? (
                     <>
                       <p>Sign in to keep this lesson and get {perDayText} every day.</p>
                       <button className="btn pri gbtn" style={{ width: '100%', height: 52, marginTop: 6 }} onClick={signIn} disabled={gBusy}>{gBusy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>
@@ -690,7 +692,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       {steerUi && typeof steerUi === 'object' && 'topic' in steerUi && <TopicCard say={steerUi.topic.say} onClose={() => { setSteerUi(null); P()?.releaseHold(true); }} onGo={() => (pv ? setSteerUi(null) : router.push(`/?go=1&q=${encodeURIComponent(steerUi.topic.topic)}`))} />}
       {steerUi && typeof steerUi === 'object' && 'newTopic' in steerUi && <NewTopicSheet text={steerUi.newTopic} onClose={() => setSteerUi(null)} onNew={() => router.push(`/?q=${encodeURIComponent(steerUi.newTopic)}`)} />}
       {report && meta && <ReportSheet lesson={meta.id} step={v?.step ?? null} onClose={() => setReport(false)} />}
-      <OutlineSheet open={outlineOpen} rows={v?.rows || []} onClose={() => setOutlineOpen(false)}
+      <OutlineSheet open={outlineOpen} rows={(v?.rows || []).map((r) => (meta?.solve && qDone.includes(r.chapter) ? { ...r, chapterTitle: `${r.chapterTitle} (done)` } : r))} onClose={() => setOutlineOpen(false)}
         onReport={config?.mode === 'full' && meta ? () => { setOutlineOpen(false); P()?.pause(); setReport(true); } : undefined}
         onRedirect={config?.mode === 'full' && meta && config.ai && meta.id !== 'about' ? () => { setOutlineOpen(false); P()?.pause(); setSteerUi('direction'); } : undefined}
         onPick={(i) => {

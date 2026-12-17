@@ -29,6 +29,7 @@ export type Card =
   | null
   | { kind: 'wait'; step: number }
   | { kind: 'recap'; chapter: number; title: string; items: string[]; cur: number; last: boolean }
+  | { kind: 'qdone'; chapter: number; title: string; last: boolean }
   | { kind: 'break'; long: boolean }
   | { kind: 'end'; live: boolean }
   | { kind: 'error'; message: string; code: string; step?: number; detail?: string }
@@ -61,6 +62,8 @@ export interface PlayerOpts {
   board: BoardEngine;
   source: LessonSource;
   startAt?: number;
+  /** Snapped questions: each chapter is one question; it stops at the end of each, never moving on by itself. */
+  solve?: boolean;
   muted?: boolean;
   onProgressSave?: (step: number | null) => void;
   onExit?: () => void;
@@ -378,7 +381,9 @@ export class Player {
     });
     this.main.start(from, at && from === at.k ? at.off : 0);
     // write ahead: the next step starts writing as soon as this one starts playing
-    if (i + 1 < this.view.stepCount || this.view.stepCount === 0) {
+    const rm = this.o.solve ? this.rowsMeta() : null;
+    // snapped questions: don't start writing the next question until the student picks it
+    if ((i + 1 < this.view.stepCount || this.view.stepCount === 0) && !(rm && rm[i + 1] && rm[i + 1].chapter !== rm[i]?.chapter)) {
       const nx = this.src.getStep(i + 1);
       const warmed = new Set<string>();
       // fetch the next step's narration ahead of time, so it's cached (and plays at once) when we get there
@@ -501,9 +506,25 @@ export class Player {
     const last = i + 1 >= this.view.stepCount;
     const chapterEnds = !!st?.recap?.length || last || (meta[i + 1] && meta[i + 1].chapter !== meta[i]?.chapter);
     this.setProg(i, 1);
+    if (this.o.solve && chapterEnds) return this.showQdone(i);
     if (chapterEnds && st?.recap?.length) return this.showRecap(i, st);
     if (last) return this.showEnd();
     this.goStep(i + 1);
+  }
+
+  /** A snapped question is finished: stop and wait for the student. */
+  private showQdone(i: number) {
+    this.b.hidePtr();
+    this.b.closePanel(true);
+    const meta = this.rowsMeta();
+    this.set({ card: { kind: 'qdone', chapter: meta[i]?.chapter ?? 0, title: meta[i]?.chapterTitle || '', last: i + 1 >= this.view.stepCount }, caption: '' });
+  }
+  /** Watch the finished question again from its first step. */
+  qReplay() {
+    const c = this.view.card;
+    if (!c || c.kind !== 'qdone') return;
+    const first = this.rowsMeta().findIndex((r) => r.chapter === c.chapter);
+    this.goStep(Math.max(0, first), true);
   }
 
   private showRecap(i: number, st: Step) {
