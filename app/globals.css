@@ -307,10 +307,13 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 .ld-top .mark { font-size: 40px; margin: 0; }
 .brand { display: flex; flex-direction: column; align-items: center; margin-bottom: 26px; }
 .brand .mark { margin: 12px 0 0; }
+.brand .mark:first-child { margin-top: 0; }
 .formerly { font-size: 13px; color: var(--faint); margin-top: 6px; letter-spacing: .2px; }
 .brand-row { display: inline-flex; align-items: center; gap: 10px; }
 .brand-row .formerly { margin: 6px 0 0 4px; }
 .logo-tile { display: block; flex: none; }
+.logo-tile path { fill: #fff; }
+html[data-theme="light"] .logo-tile path { fill: #1F2A24; }
 .ld-hero { padding: 6vh 0 34px; }
 .ld-kicker { color: var(--dim); font-size: 15px; margin: 0 0 14px; }
 .ld-hero h1 { font-family: var(--hand); font-weight: 700; font-size: clamp(48px, 13vw, 68px); line-height: .98; margin: 0 0 18px; color: var(--chalk); letter-spacing: -.5px; }

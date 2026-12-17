@@ -269,7 +269,7 @@ function Home() {
         <button className="loginpill" onClick={() => google('')} disabled={gBusy}>{gBusy && !signIn ? 'One moment…' : 'Log in'}</button>
       )}
       <div className="center">
-        <Brand size={88} />
+        <Brand logo={false} />
         <form className={'ask' + (listening || pvMic ? ' mic' : '')} onSubmit={(e) => { e.preventDefault(); ask(q); }}>
           {listening || pvMic ? (
             <MicBar level={() => (pvMic ? Math.abs(Math.sin(Date.now() / 260)) * (0.3 + Math.random() * 0.6) : lis.current?.level() ?? 0)} onStop={pvMic ? () => setPvMic(false) : mic} onCancel={() => { if (pvMic) { setPvMic(false); return; } lis.current?.cancel(); lis.current = null; setListening(false); setQ(''); }} />
