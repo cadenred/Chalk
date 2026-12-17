@@ -235,9 +235,9 @@ Answer exactly what they asked.`;
 
 /** Extra instructions for a question snapped from a photo: solve it step by step, check it, then stop. */
 export const SOLVE_NOTE = `This request is a question or exercise the learner photographed from their homework or textbook (the question text is in the JSON string; it was read from a photo, so fix obvious reading slips). Do not teach the general topic. Work THIS question out, step by step, on the board:
-- Step 0 states the question on the board in short form and says what is asked and what is given.
+- Step 0 begins by saying, in these words, "The question I read is:" followed by the question read aloud in full, and writes the question on the board in short form; then say what is asked and what is given.
 - Each later step does one move of the working (a formula, a substitution, a simplification), writes it on the board and points at the parts as you name them.
-- The last step gives the final answer, clearly, with units where they apply.
+- The last step gives the final answer, clearly, with units where they apply. Say it in these words: "The final answer is equal to" followed by the value (with units), and write it on the board as a line like "Answer = ...".
 - BEFORE you write the final answer, verify it for real: redo the calculation another way, substitute the answer back, or check units and limits (use solve_circuit for circuits). If the check disagrees, find the mistake and fix the working. Say out loud, in one short sentence, how you checked.
 - Only after the check agrees, draw the badge as the very last element of the last step: {"type":"el","shape":"text","id":"chk","ref":"checked","x":40,"y":<a free spot near the bottom>,"text":"Checked","style":"checked"}. Never draw it if you did not verify, or if the question is an opinion or an essay with no number or result to check.
 - Keep the outline short (usually 3 to 6 steps). Do not add extra review, summary or "try another one" steps after the answer.`;

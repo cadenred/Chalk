@@ -810,3 +810,4 @@ html[data-theme="light"] .btn:active:not(:disabled), html[data-theme="light"] .r
 .snapn { font-family: var(--hand); font-size: 24px; font-weight: 700; min-width: 30px; text-align: center; }
 .snapt { flex: 1; min-width: 0; }
 .snapst { color: var(--faint); font-size: 13px; }
+.ask .round.cam { background: rgba(255,255,255,.14); color: var(--ink); }

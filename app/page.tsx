@@ -42,7 +42,9 @@ function Home() {
   const ta = useRef<HTMLTextAreaElement>(null);
   const lis = useRef<Listening | null>(null);
   // snap a question: a photo is read for its questions, which are listed so the student opens one at a time
-  const pick = useRef<HTMLInputElement>(null);
+  const pick = useRef<HTMLInputElement>(null); // choose from the gallery
+  const shoot = useRef<HTMLInputElement>(null); // take a new photo
+  const [source, setSource] = useState(false);
   const [snap, setSnap] = useState<SnapSet | null>(null);
   const [snapState, setSnapState] = useState<null | 'reading' | 'list' | 'none' | 'error'>(null);
   const [snapMsg, setSnapMsg] = useState('');
@@ -355,8 +357,9 @@ function Home() {
                 onChange={(e) => { setQ(e.target.value); grow(); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q); } }}
               />
-              <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; snapPhoto(f); }} />
-              <button type="button" className="round" aria-label="Snap a question" onClick={() => pick.current?.click()} disabled={busy || snapState === 'reading'}>
+              <input ref={shoot} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; setSource(false); snapPhoto(f); }} />
+              <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; setSource(false); snapPhoto(f); }} />
+              <button type="button" className="round cam" aria-label="Snap a question" onClick={() => setSource(true)} disabled={busy || snapState === 'reading'}>
                 <Icon name="camera" />
               </button>
               <button type="button" className="round silver" aria-label={has ? 'Ask' : 'Speak your question'} onClick={mic} disabled={busy}>
@@ -370,6 +373,20 @@ function Home() {
         </button>
       </div>
 
+      {source && !snapState && (
+        <>
+          <div className="scrim" onClick={() => setSource(false)} />
+          <div className="sheet" role="dialog" aria-label="Snap a question">
+            <div className="grab" />
+            <h3 className="hand">Snap a question</h3>
+            <p className="muted">Take a photo of the question, or pick one you already have.</p>
+            <div className="row">
+              <button className="chip" onClick={() => shoot.current?.click()}>Take a photo</button>
+              <button className="chip ghost" onClick={() => pick.current?.click()}>Choose from gallery</button>
+            </div>
+          </div>
+        </>
+      )}
       {snapState && (
         <>
           <div className="scrim" onClick={() => snapState !== 'reading' && setSnapState(null)} />
@@ -387,7 +404,7 @@ function Home() {
                 <p className="muted">{snapState === 'none' ? 'That photo doesn\u2019t show a question I can work on. Try one with the question in clear view, in good light.' : snapMsg}</p>
                 <div className="row">
                   <button className="chip ghost" onClick={() => setSnapState(null)}>Close</button>
-                  <button className="chip" onClick={() => { setSnapState(null); pick.current?.click(); }}>Try another photo</button>
+                  <button className="chip" onClick={() => { setSnapState(null); setSource(true); }}>Try another photo</button>
                 </div>
               </>
             )}
@@ -406,7 +423,7 @@ function Home() {
                 </div>
                 {snap.note && <p className="muted">{snap.note}</p>}
                 <div className="row">
-                  <button className="chip ghost" onClick={() => { setSnapState(null); pick.current?.click(); }}>Another photo</button>
+                  <button className="chip ghost" onClick={() => { setSnapState(null); setSource(true); }}>Another photo</button>
                   {(me?.pass || me?.unlimited) && snap.all !== 'finished' && (snap.all === 'running'
                     ? <button className="chip ghost" onClick={() => { stopSolveAll(); }}>Stop writing the rest</button>
                     : <button className="chip" onClick={() => { solveAll(); }}>Solve all</button>)}
