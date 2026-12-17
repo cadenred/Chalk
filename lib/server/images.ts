@@ -76,12 +76,14 @@ export async function findImages(q: string): Promise<FoundImage[]> {
     return [{ url, width: +w || 800, height: +h || 600, credit: creditLine(source), sourceUrl: source.url!, source }];
   }
   // Only images from allowed hosts, and only http(s) source links (see lib/imagehosts.ts).
-  const safe = (list: FoundImage[]) => list.filter((i) => allowedImage(i.url)).map((i) => ({ ...i, sourceUrl: safeLink(i.sourceUrl) || '', source: { ...i.source, url: safeLink(i.source.url) } }));
+  const safe = (list: FoundImage[]) => list.filter((i) => allowedImage(i.url) && !/\b(NC|ND)\b|noncommercial|noderiv/i.test(i.source.license || '')).map((i) => ({ ...i, sourceUrl: safeLink(i.sourceUrl) || '', source: { ...i.source, url: safeLink(i.source.url) } }));
   const tries = [q.trim()];
   // a long, specific query often finds nothing on Commons: fall back to its first few words
   const words = q.trim().split(/\s+/);
   if (words.length > 3) tries.push(words.slice(0, 3).join(' '));
   if (words.length > 2) tries.push(words.slice(0, 2).join(' '));
+  // Body structures: Gray's Anatomy plates (public domain) are precise, labelled and free to use, so try them first
+  if (/\b(anatom|artery|arteries|vein|nerve|muscle|bone|skeleton|ligament|tendon|brain|heart|lung|kidney|liver|spine|vertebra|skull|joint|plexus|gland|organ|nephron|intestine|muscular|vascular)\w*/i.test(q) && !/gray/i.test(q)) tries.unshift(`Gray's Anatomy ${q.trim()}`);
   // All searches run at once (each capped at 3.5 s); the first try that finds something wins, in order.
   const run = (f: () => Promise<FoundImage[]>, tag: string) => f().then(safe).catch((e) => { console.error(`[chalk] ${tag}`, e?.name === 'TimeoutError' ? 'timed out' : e); return [] as FoundImage[]; });
   const all = [...tries.map((t) => run(() => wikimedia(t), 'wikimedia')), run(() => openverse(q), 'openverse')];
