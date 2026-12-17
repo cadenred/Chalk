@@ -348,11 +348,21 @@ async function resolveShape(spec: ShapeSpec, step: Step): Promise<Line[]> {
     return out;
   }
   if (spec.type === 'image') {
-    if (sb) placed.push(sb);
+    // a picture never sits on top of drawings or labels: slide it into free space, or shrink it
+    if (sb) {
+      const hits = placed.filter((b) => sb.x < b.x + b.w && b.x < sb.x + sb.w && sb.y < b.y + b.h && b.y < sb.y + sb.h);
+      if (hits.length) {
+        const low = Math.max(...hits.map((b) => b.y + b.h)) + 10, high = Math.min(...hits.map((b) => b.y)) - 10;
+        const below = Math.min(sb.h, BOARD_H - 10 - low), above = Math.min(sb.h, high - 24);
+        if (below >= 110) { spec.y = low; spec.h = below; Object.assign(sb, { y: low, h: below }); }
+        else if (above >= 110) { spec.y = high - above; spec.h = above; Object.assign(sb, { y: high - above, h: above }); }
+      }
+      placed.push(sb);
+    }
     const parts = (Array.isArray(spec.parts) ? spec.parts : []).map((p) => {
       const o = p as Record<string, unknown>;
       return { id: String(o.id ?? ''), label: String(o.label ?? ''), ...(env.fakeAi && Array.isArray(o.box) ? { box: (o.box as unknown[]).map(Number) } : {}) };
-    }).filter((p) => p.id && p.label).slice(0, 8);
+    }).filter((p) => p.id && p.label).slice(0, 12);
     const img = await resolveImage({ id: spec.id, ref: spec.ref, query: String(spec.query ?? ''), x: num(spec.x, 20), y: num(spec.y, 40), w: num(spec.w, 320), h: num(spec.h, Math.min(260, BOARD_H - 80)), parts }).catch((e) => { console.error('[chalk] image', e); return null; });
     if (img) {
       add([img]);
