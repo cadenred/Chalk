@@ -1,4 +1,4 @@
-# Chalk: setup and run
+# Creide: setup and run
 
 This is the full app: live streamed lessons (voice + board in sync), circuits, web images with a pointer, tap or circle anything to ask about it, push-to-talk questions, Simpler, recaps, breaks, resume, a shared searchable library, phone login, free lessons, and MoMo credit packs.
 
@@ -6,13 +6,13 @@ This is the full app: live streamed lessons (voice + board in sync), circuits, w
 
 Short answer: **4 accounts to run everything, and only 1 of them (Anthropic) to get real lessons.** You do **not** need Gemini.
 
-| Service | Needed? | What it does in Chalk | Env var |
+| Service | Needed? | What it does in Creide | Env var |
 |---|---|---|---|
 | **Anthropic (Claude)** | **Yes**, it's the brain | Writes every lesson step, places shapes and circuits, answers your push-to-talk questions, Simpler, "how did that come up?", and finds the parts on web images (vision) | `ANTHROPIC_API_KEY` |
 | **Supabase** | Yes for the real app | Database, phone login, credits, library search, narration audio storage | URL + publishable (already filled in) + `SUPABASE_SECRET_KEY` |
 | **Google Cloud** | Strongly recommended | Text-to-Speech (the teacher's voice, word-timed to the drawing) and Speech-to-Text (your push-to-talk) | `GOOGLE_CLOUD_API_KEY` |
 | **Paystack** | Only for selling packs | MTN MoMo, Telecel Cash, AirtelTigo Money charges + webhook | `PAYSTACK_SECRET_KEY` |
-| SMS provider (e.g. Twilio) | Only for real phone logins | Sends the login code. You paste its keys into Supabase, not into Chalk | (none in Chalk) |
+| SMS provider (e.g. Twilio) | Only for real phone logins | Sends the login code. You paste its keys into Supabase, not into Creide | (none in Creide) |
 | Gemini | **Optional** | Only makes library search match by meaning ("why does a battery die" finds "how cells discharge"). Without it, search still works by words and typos | `GEMINI_API_KEY` |
 
 **About Gemini, plainly:** Claude is the only "brain". Google Cloud is only the voice and ears. A Gemini key is optional and only used for search embeddings (free tier at Google AI Studio covers it). Swapping cheap Q&A to Gemini Flash isn't worth it: Q&A already runs on Claude Haiku 5.5 at $0.10 / $0.50 per million tokens, which is in the same price range, and keeping one brain means the answers know exactly what was drawn and said.
@@ -61,7 +61,7 @@ aistudio.google.com > Get API key > copy into `GEMINI_API_KEY`. That's it.
 ### Paystack
 1. dashboard.paystack.com, register your business for Ghana. Mobile money needs to be enabled on your account (it is for most Ghana businesses; if charges fail with "channel not active", ask Paystack support).
 2. Settings > API Keys & Webhooks > copy the **test** secret key `sk_test_...` into `PAYSTACK_SECRET_KEY`.
-3. Same page > **Webhook URL**: `https://YOUR-DOMAIN/api/pay/webhook`. The webhook needs a public URL, so it works after deploying (or use a tunnel like ngrok locally). Credits are only ever added after Chalk verifies the transaction with Paystack and checks the signature, and each payment can only credit once.
+3. Same page > **Webhook URL**: `https://YOUR-DOMAIN/api/pay/webhook`. The webhook needs a public URL, so it works after deploying (or use a tunnel like ngrok locally). Credits are only ever added after Creide verifies the transaction with Paystack and checks the signature, and each payment can only credit once.
 4. Switch to `sk_live_...` when you go live.
 
 ## 4. Run it locally

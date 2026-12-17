@@ -1,5 +1,6 @@
 'use client';
 import { mark } from './funnel';
+import { LearnMore } from '@/components/LearnMore';
 import { NewsPopup } from '@/components/News';
 import { cached, fetchT, keep } from './net';
 import { createBrowserClient } from '@supabase/ssr';
@@ -149,7 +150,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return sbRef.current;
   }, [config]);
 
-  // Guest sign-in, part 2: that Google account already had Chalk, so sign in to it now...
+  // Guest sign-in, part 2: that Google account already had Creide, so sign in to it now...
   useEffect(() => {
     if (!config || config.mode !== 'full') return;
     const u = new URL(window.location.href);
@@ -311,12 +312,12 @@ function Welcome({ me, hold, skip }: { me: Me | null; hold: boolean; skip: boole
         {n > 0 ? (
           <>
             <h3 className="hand">{perDay(daily)}</h3>
-            <p className="muted">Ask about anything and Chalk builds a lesson just for you. You get {daily === 1 ? 'one free new lesson' : `${daily} free new lessons`} every day, and they refill at midnight. Lessons already in the library are always free to watch.</p>
+            <p className="muted">Ask about anything and Creide builds a lesson just for you. {daily === 1 ? 'One free lesson' : `${daily} free lessons`} a day, refilled at midnight. <LearnMore to="free-lessons" text="Learn more" /></p>
           </>
         ) : (
           <>
-            <h3 className="hand">Welcome to Chalk</h3>
-            <p className="muted">{daily > 0 ? `This phone's free lessons for today were already used. You get ${perDay(daily)}, and they refill ${refillIn()}. ` : ''}Library lessons are always free to watch, and a pass gives you up to {cap} lessons a day, made just for you.</p>
+            <h3 className="hand">Welcome to Creide</h3>
+            <p className="muted">{daily > 0 ? `This phone's free lessons for today were already used. You get ${perDay(daily)}, and they refill ${refillIn()}. ` : ''}Library lessons are always free to watch. <LearnMore to="plans" text="Learn more" /></p>
           </>
         )}
         <div className="row"><button className="btn pri" onClick={close}>Got it</button></div>

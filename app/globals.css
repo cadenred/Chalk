@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* Chalk: monochrome charcoal and silver. One accent, ochre gold (--accent), used only for the "new" dot and the board's highlight ring. */
+/* Creide: monochrome charcoal and silver. One accent, ochre gold (--accent), used only for the "new" dot and the board's highlight ring. */
 :root {
   --accent: #C99A2E; /* ochre gold: the one colour. Only the "new" dot and the board's highlight ring use it */
   color-scheme: dark;
@@ -240,7 +240,8 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 
 /* login */
 .login { max-width: 400px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: 0 20px 10vh; }
-.login .mark { font-size: 56px; text-align: center; margin-bottom: 18px; }
+.login .mark { font-size: 48px; text-align: center; margin-bottom: 0; }
+.login .brand { margin-bottom: 22px; }
 .inp { display: block; width: 100%; height: 52px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--panel2); color: var(--ink); font: inherit; font-size: 17px; letter-spacing: .5px; }
 .inp::placeholder { color: var(--faint); }
 .err { color: var(--sub); font-size: 14px; min-height: 20px; margin: 10px 4px 0; }
@@ -304,6 +305,12 @@ h2.sec { font-size: 13px; font-weight: 500; color: var(--dim); margin: 26px 6px 
 .ld-top { height: 84px; display: flex; align-items: center; justify-content: space-between; padding-right: 54px; }
 .ld-signin { height: 38px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--ink); background: var(--soft); text-decoration: none; }
 .ld-top .mark { font-size: 40px; margin: 0; }
+.brand { display: flex; flex-direction: column; align-items: center; margin-bottom: 26px; }
+.brand .mark { margin: 12px 0 0; }
+.formerly { font-size: 13px; color: var(--faint); margin-top: 6px; letter-spacing: .2px; }
+.brand-row { display: inline-flex; align-items: center; gap: 10px; }
+.brand-row .formerly { margin: 6px 0 0 4px; }
+.logo-tile { display: block; flex: none; }
 .ld-hero { padding: 6vh 0 34px; }
 .ld-kicker { color: var(--dim); font-size: 15px; margin: 0 0 14px; }
 .ld-hero h1 { font-family: var(--hand); font-weight: 700; font-size: clamp(48px, 13vw, 68px); line-height: .98; margin: 0 0 18px; color: var(--chalk); letter-spacing: -.5px; }
@@ -748,3 +755,19 @@ html[data-theme="light"] .btn:active:not(:disabled), html[data-theme="light"] .r
 /* "new" dot: the + button and the What's new row, until it's opened */
 .newdot { position: absolute; top: 3px; right: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px var(--bg); pointer-events: none; }
 .menu .newdot { position: static; margin-left: auto; width: 10px; height: 10px; box-shadow: none; flex: none; }
+
+/* ---------- support articles and the little "i" ---------- */
+.learn { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--panel2); color: var(--dim); vertical-align: middle; flex: none; text-decoration: none; }
+.learn svg { width: 15px; height: 15px; }
+.learn-text { color: var(--dim); font-size: inherit; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.hart { max-width: 640px; padding-bottom: 56px; line-height: 1.6; }
+.hart h1.hand { font-family: var(--hand); font-weight: 700; font-size: 44px; line-height: 1.1; margin: 14px 0 10px; }
+.hart .lead { font-size: 18px; color: var(--ink); margin: 0 0 8px; }
+.hart p { margin: 10px 0; color: var(--dim); }
+.hart ul { margin: 8px 0; padding-left: 20px; color: var(--dim); }
+.hart li { margin: 6px 0; }
+.hart .sec { margin-top: 28px; }
+.hlist { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.hlist a { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border-radius: 24px; background: var(--panel2); color: var(--ink); text-decoration: none; }
+.hlist a span { color: var(--dim); font-size: 14px; }
+.hdr-i { display: inline-flex; align-items: center; gap: 8px; }

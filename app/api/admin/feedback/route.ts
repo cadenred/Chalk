@@ -5,7 +5,7 @@ import { admin } from '@/lib/server/supabase';
 export const dynamic = 'force-dynamic';
 
 const DAYS = 30;
-const BUILTIN: Record<string, string> = { about: 'How Chalk works', demo: 'Demo lesson' };
+const BUILTIN: Record<string, string> = { about: 'How Creide works', demo: 'Demo lesson' };
 type Ev = { lesson_id: string; viewer: string; step: number | null; kind: string };
 type Fb = { id: number; user_id?: string | null; reply?: string | null; replied_at?: string | null; kind: string; viewer: string; lesson_id: string | null; step: number | null; up: boolean | null; reasons: string[]; body: string | null; done: boolean; created_at: string };
 

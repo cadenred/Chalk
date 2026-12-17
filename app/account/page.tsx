@@ -100,7 +100,7 @@ export default function Account() {
 
       <ul className="rows">
         <li className="themerow"><span>Theme</span><ThemePicker /></li>
-        {canInstall && <li><button onClick={openInstall}><span className="ic"><Icon name="install" /></span>Install Chalk</button></li>}
+        {canInstall && <li><button onClick={openInstall}><span className="ic"><Icon name="install" /></span>Install Creide</button></li>}
         {signedIn && me?.unlimited && <li><Link href="/admin"><span className="ic"><Icon name="user" /></span>Admin</Link></li>}
         {signedIn && <li><button onClick={signOut}><span className="ic"><Icon name="back" /></span>Sign out</button></li>}
       </ul>

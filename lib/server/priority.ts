@@ -55,7 +55,7 @@ async function usedBackup(lessonId: string) {
 
 /** What a learner sees when the AI is busy. Free learners hear that pass holders keep going (only true when a backup is set up). */
 export function busyLine(priority: boolean | undefined, guest?: boolean) {
-  if (guest) return { message: 'Chalk is very busy right now. Sign in to keep going, or watch a lesson from the library.', code: 'busy_guest' };
-  if (backupOn && !priority) return { message: 'Chalk is busy right now. Pass holders get priority, so their lessons keep going.', code: 'busy_upgrade' };
-  return { message: 'Chalk is very busy right now. Please try again in a little while.', code: 'busy' };
+  if (guest) return { message: 'Creide is very busy right now. Sign in to keep going, or watch a lesson from the library.', code: 'busy_guest' };
+  if (backupOn && !priority) return { message: 'Creide is busy right now. Pass holders get priority, so their lessons keep going.', code: 'busy_upgrade' };
+  return { message: 'Creide is very busy right now. Please try again in a little while.', code: 'busy' };
 }

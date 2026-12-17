@@ -34,7 +34,7 @@ export function GiftSheet({ to, name, onClose, onDone }: { to?: string; name?: s
     const j = r ? await r.json().catch(() => ({})) : { error: "You're offline." };
     setBusy(false);
     if (!r?.ok) { toast(j.error || 'Could not give it.'); return; }
-    toast(`Given. ${j.name} runs until ${new Date(j.until).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. They'll see a note next time they open Chalk.`);
+    toast(`Given. ${j.name} runs until ${new Date(j.until).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. They'll see a note next time they open Creide.`);
     onDone?.();
     onClose();
   }

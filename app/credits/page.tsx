@@ -1,5 +1,6 @@
 'use client';
 import { OFFLINE_MSG, fetchT, isOffline } from '@/lib/client/net';
+import { LearnMore } from '@/components/LearnMore';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
@@ -142,7 +143,7 @@ function Credits() {
           <div className="payst" aria-live="polite">{status?.text}{status?.dots && <> <span className="dots"><i /><i /><i /></span></>}</div>
           {paid && <button className="btn blk paybtn" onClick={closePay}>Done</button>}
         </div>
-        <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 12 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>
+        <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 12 }}>One payment, no renewal. <LearnMore to="payments" text="How paying works" /></p>
       </main>
     );
   }
@@ -151,14 +152,14 @@ function Credits() {
     <main className="screen page" aria-label="Plans">
       <Menu />
       <div className="bar"><b>Plans</b></div>
-      {wall && <p className="wall">{nFree > 0 ? `You've used today's free lessons. They refill ${refillIn()}. Want more now? A pass gives you ${perDayCap(cap)}.` : `You’ve used your free lessons. A pass gives you ${perDayCap(cap)}.`} Library lessons stay free to watch.</p>}
+      {wall && <p className="wall">{nFree > 0 ? `You've used today's free lessons. They refill ${refillIn()}.` : 'You’ve used your free lessons.'} A pass gives you {perDayCap(cap)}. <LearnMore to="free-lessons" text="Learn more" /></p>}
       <div className="sp">
         <h4>{me?.pass ? 'Your pass' : 'Your balance'}</h4>
         <div className="bal">{me ? bal : '…'}</div>
       </div>
-      <h2 className="sec">{asOwner ? 'Plans' : me?.pass ? 'Add more time' : 'Pick a plan'}</h2>
+      <h2 className="sec hdr-i">{asOwner ? 'Plans' : me?.pass ? 'Add more time' : 'Pick a plan'} <LearnMore to="plans" label="About plans and passes" /></h2>
       <Plans plans={plans} cap={cap} onUpgrade={asOwner ? undefined : upgrade} />
-      {!asOwner && <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 16 }}>Passes don&rsquo;t renew by themselves. <a href="/refunds" style={{ textDecoration: 'underline' }}>Refund Policy</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>}
+      {!asOwner && <p style={{ fontSize: 12, color: 'var(--dim)', textAlign: 'center', marginTop: 16 }}>Passes don&rsquo;t renew. <LearnMore to="payments" text="How paying works" /> · <a href="/refunds" style={{ textDecoration: 'underline' }}>Refunds</a> · <a href="/terms" style={{ textDecoration: 'underline' }}>Terms</a></p>}
     </main>
   );
 }

@@ -1,5 +1,6 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { Brand } from '@/components/Logo';
 import { Suspense, useState } from 'react';
 import { useApp } from '@/lib/client/app';
 import { loginEmail, toE164 } from '@/lib/phone';
@@ -56,7 +57,7 @@ function Login() {
   if (config && config.mode !== 'full') {
     return (
       <main className="login">
-        <div className="mark">chalk</div>
+        <Brand size={68} />
         <p className="muted" style={{ textAlign: 'center' }}>This server runs in local mode, so there are no accounts.</p>
         <button className="btn pri" style={{ marginTop: 18 }} onClick={() => router.replace('/')}>Back</button>
       </main>
@@ -65,7 +66,7 @@ function Login() {
 
   return (
     <main className="login">
-      <div className="mark">chalk</div>
+      <Brand size={68} />
       {!usePhone ? (
         <>
           <button className="btn pri gbtn" style={{ width: '100%', height: 52 }} onClick={google} disabled={busy}>{busy ? 'One moment…' : <><GoogleG />Continue with Google</>}</button>

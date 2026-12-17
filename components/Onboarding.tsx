@@ -112,7 +112,7 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
   const examples = (studyById(study) ?? STUDIES[STUDIES.length - 1]).examples;
 
   return (
-    <div className="onb" role="dialog" aria-modal="true" aria-label="Welcome to Chalk">
+    <div className="onb" role="dialog" aria-modal="true" aria-label="Welcome to Creide">
       <div className="onb-in">
         <div className="onb-top">
           <button className="onb-back" aria-label="Back" onClick={() => setStep((s) => Math.max(0, s - 1))} style={{ visibility: step > 0 ? 'visible' : 'hidden' }}>
@@ -125,7 +125,7 @@ export function Onboarding({ me, config, onDone, initialQuery = '' }: { me: Me |
         {step === 0 && (
           <section className="onb-s" key="s0">
             <h1><span>Everyone gets stuck.</span><b>Then someone shows you, and it clicks.</b></h1>
-            <p className="onb-sub">Ask anything. Chalk talks you through it while it draws, one step at a time.</p>
+            <p className="onb-sub">Ask anything. Creide talks you through it while it draws, one step at a time.</p>
             <div className="onb-art photo">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={IMAGES[0]} alt="" decoding="async" fetchPriority="high" />

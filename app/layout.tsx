@@ -22,12 +22,12 @@ const description = 'Ask anything. Watch the answer drawn on a board while it ta
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
-  title: 'Chalk: ask anything, watch the answer',
+  title: 'Creide: ask anything, watch the answer',
   description,
-  openGraph: { title: 'Chalk', description, siteName: 'Chalk', type: 'website' },
-  twitter: { card: 'summary_large_image', title: 'Chalk', description },
-  applicationName: 'Chalk',
-  appleWebApp: { capable: true, title: 'Chalk', statusBarStyle: 'black-translucent' },
+  openGraph: { title: 'Creide', description, siteName: 'Creide', type: 'website' },
+  twitter: { card: 'summary_large_image', title: 'Creide', description },
+  applicationName: 'Creide',
+  appleWebApp: { capable: true, title: 'Creide', statusBarStyle: 'black-translucent' },
   icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
 };
 

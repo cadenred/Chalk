@@ -47,7 +47,7 @@ export async function GET(req: Request) {
   // Free new lessons left today (null = migration 0009 not run yet: fall back to the old balance).
   const left = u.owner ? null : (await freeLeft([u.id]))?.get(u.id);
   const pass = data?.pass_until && new Date(data.pass_until).getTime() > Date.now() ? { name: friendlyPass(data.pass_name), label: passLabel(data.pass_name), until: data.pass_until } : null;
-  // Pass ended in the last 30 days and wasn't renewed: ask once what would make Chalk worth it.
+  // Pass ended in the last 30 days and wasn't renewed: ask once what would make Creide worth it.
   let askPass = false;
   const ended = data?.pass_until ? new Date(data.pass_until).getTime() : 0;
   if (!u.owner && !pass && ended && Date.now() - ended < 30 * 864e5) {

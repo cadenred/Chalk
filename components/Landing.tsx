@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { LogoTile } from './Logo';
 import { useEffect, useRef, useState } from 'react';
 import { mark } from '@/lib/client/funnel';
 import { useApp } from '@/lib/client/app';
@@ -17,7 +18,7 @@ const STEPS: { n: string; title: string; text: string }[] = [
 
 const FAQ: { q: string; a: string }[] = [
   { q: 'What can I ask?', a: 'Anything you want explained. Any subject. It shines wherever seeing it drawn makes the difference, from maths and science to how something works.' },
-  { q: 'Is it free?', a: 'Yes. {you} get {free} every day, refilled at midnight. A new lesson is one Chalk builds just for you. Want more? Pick a pass for {cap}, from a Day Pass (24 hours) to 3 months. Lessons already in the library are always free to watch.' },
+  { q: 'Is it free?', a: 'Yes. {you} get {free} every day, refilled at midnight. A new lesson is one Creide builds just for you. Want more? Pick a pass for {cap}, from a Day Pass (24 hours) to 3 months. Lessons already in the library are always free to watch.' },
   { q: 'Does a pass renew by itself?', a: 'No. A pass is one MoMo payment for a set number of days, and it simply ends. Buying another adds the time on top.' },
   { q: 'How do I pay?', a: 'Mobile money: MTN MoMo, Telecel Cash or AT Money. You approve the payment on your phone.' },
 ];
@@ -38,7 +39,7 @@ function Demo({ onTap }: { onTap: () => void }) {
   useEffect(() => { if (src) ref.current?.play().catch(() => {}); }, [src]);
   return (
     <div className="ld-demo" role="button" tabIndex={0} aria-label="About this demo" onClick={onTap} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(); } }} style={{ cursor: 'pointer' }}>
-      <video ref={ref} src={src} poster="/landing/demo-poster.jpg" muted loop playsInline preload="none" aria-label="A Chalk lesson on Thevenin's theorem" />
+      <video ref={ref} src={src} poster="/landing/demo-poster.jpg" muted loop playsInline preload="none" aria-label="A Creide lesson on Thevenin's theorem" />
     </div>
   );
 }
@@ -67,7 +68,7 @@ export function Landing() {
   return (
     <main className="landing">
       <header className="ld-top">
-        <span className="mark">chalk</span>
+        <span className="brand-row"><LogoTile size={36} /><span className="mark">creide</span></span>
         <a className="ld-signin" href="/login">Sign in</a>
       </header>
 
@@ -75,7 +76,7 @@ export function Landing() {
       <section className="ld-hero">
         <p className="ld-kicker">Read it three times and still don’t get it?</p>
         <h1>Ask anything.<br /><span>Watch the answer.</span></h1>
-        <p className="ld-sub">Chalk draws the answer on a board while it talks you through it, step by step. Stop it anytime and ask about any part.</p>
+        <p className="ld-sub">Creide draws the answer on a board while it talks you through it, step by step. Stop it anytime and ask about any part.</p>
         {cta()}
         <Link className="ld-ghost" href="/l/demo">Watch a lesson first</Link>
       </section>
@@ -124,19 +125,20 @@ export function Landing() {
           <div className="sheet" role="dialog" aria-modal="true" aria-label="You're watching a demo">
             <div className="grab" />
             <h3 className="hand">You&rsquo;re watching a demo!</h3>
-            <p className="muted">This video demonstrates how Chalk works. The lesson shown here isn&rsquo;t interactive. Experience it yourself with a real interactive lesson.</p>
+            <p className="muted">This video demonstrates how Creide works. The lesson shown here isn&rsquo;t interactive. Experience it yourself with a real interactive lesson.</p>
             <div className="row">
               <button className="btn" onClick={() => setDemoNote(false)}>Maybe later</button>
-              <button className="btn pri" onClick={tryIt} disabled={busy}>{busy ? 'One moment…' : 'Try Chalk yourself'}</button>
+              <button className="btn pri" onClick={tryIt} disabled={busy}>{busy ? 'One moment…' : 'Try Creide yourself'}</button>
             </div>
           </div>
         </>
       )}
 
       <footer className="ld-foot" style={{ flexWrap: 'wrap' }}>
-        <span className="mark">chalk</span>
+        <span className="brand-row"><LogoTile size={30} /><span className="mark">creide</span><span className="formerly">formerly Chalk</span></span>
         <button onClick={openHelp}>Help</button>
         <Link href="/library">Library</Link>
+        <Link href="/help">Support</Link>
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
       </footer>

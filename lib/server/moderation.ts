@@ -13,7 +13,7 @@ import { aiOn, env } from './env';
  */
 export type Verdict = 'ok' | 'private' | 'refuse';
 
-export const REFUSED_MSG = "Chalk can't teach that one. Try asking it another way.";
+export const REFUSED_MSG = "Creide can't teach that one. Try asking it another way.";
 
 const MINORS = /\b(child|children|kids?|minors?|under ?age|underage|loli|preteens?|teens? ?(girl|boy)s?|schoolgirls?|schoolboys?)\b/i;
 const EXPLICIT = /\b(nudes?|naked|porn\w*|erotic\w*|sexy|hentai|nsfw|xxx|have sex|having sex|sex with)\b/i;
@@ -28,7 +28,7 @@ export function keywordVerdict(q: string): Verdict {
   return 'ok';
 }
 
-const SYSTEM = `You screen lesson requests for Chalk, a teaching app. Its finished lessons normally go into a public library that anyone can browse and search.
+const SYSTEM = `You screen lesson requests for Creide, a teaching app. Its finished lessons normally go into a public library that anyone can browse and search.
 Classify the request:
 - "refuse": ONLY for anything sexual involving minors, or practical instructions to make weapons, explosives, poisons or illegal drugs. Explaining how such things work in general, their history, or their effects is not a refusal.
 - "private": sexual or explicit topics, sex education and sexual/reproductive health, and other mature or sensitive topics (self-harm, drugs, graphic violence). These are taught to the person who asked but kept out of the public library.

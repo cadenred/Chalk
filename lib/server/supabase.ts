@@ -31,7 +31,7 @@ export async function userClient() {
 
 export interface SessionUser {
   id: string; phone: string | null; email: string | null; owner: boolean; meta?: { name?: string; avatar?: string }; onboarded?: boolean; study?: string | null;
-  /** A guest (Supabase anonymous sign-in) trying Chalk without an account. Only returned with { guests: true }. */
+  /** A guest (Supabase anonymous sign-in) trying Creide without an account. Only returned with { guests: true }. */
   guest?: boolean;
   /** Owner's testing switch in Admin: which AI writes their own lessons. */
   aiMode?: 'auto' | 'gemini' | 'claude';

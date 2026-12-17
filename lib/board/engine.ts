@@ -594,7 +594,7 @@ export class BoardEngine {
   }
 
   /* ---------- shading, spotlight, tracing, movers ---------- */
-  /** Chalk hatching inside every closed outline that belongs to a ref. */
+  /** Creide hatching inside every closed outline that belongs to a ref. */
   shade(ref: string, on: boolean, instant = false) {
     const groups = [...this.main.querySelectorAll<SVGGElement>(`[data-ref="${CSS.escape(ref)}"]`)];
     for (const g of groups) {

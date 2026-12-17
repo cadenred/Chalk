@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { LearnMore } from '@/components/LearnMore';
 import { useEffect, useRef, useState } from 'react';
 import { Menu } from '@/components/Menu';
 import { useApp } from '@/lib/client/app';
@@ -56,7 +57,7 @@ export default function Library() {
   return (
     <main className="screen page wide" aria-label="Library">
       <Menu />
-      <div className="bar"><b>Library</b></div>
+      <div className="bar"><b>Library</b><LearnMore to="library" label="About the library" /></div>
       <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by topic, or just describe it" aria-label="Search lessons" />
       {offline && <p className="muted" style={{ margin: '8px' }}>You&rsquo;re offline. Showing lessons saved on this phone&rsquo;s list.</p>}
       {shown === null && <p className="muted" style={{ margin: 20 }}>Loading <span className="dots"><i /><i /><i /></span></p>}

@@ -1,5 +1,7 @@
 'use client';
 import { mark } from '@/lib/client/funnel';
+import { RenameNotice } from '@/components/RenameNotice';
+import { Brand } from '@/components/Logo';
 import { NetError, OFFLINE_MSG, fetchT, isOffline } from '@/lib/client/net';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -136,7 +138,7 @@ function Home() {
   async function guestLogin(): Promise<string | null> {
     if (me?.guest) return null;
     const sb = supabase();
-    if (!sb) return 'Chalk couldn\u2019t start a guest lesson here.';
+    if (!sb) return 'Creide couldn\u2019t start a guest lesson here.';
     if (!navigator.onLine) return 'You\u2019re offline. Connect to start a lesson.';
     const key = config?.turnstileKey;
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -159,7 +161,7 @@ function Home() {
         logCheckFail('rejected');
         return CHECK_FAILED;
       }
-      if (error.status === 429 || /rate limit|too many/i.test(m)) return 'A lot of people are trying Chalk on your network right now.';
+      if (error.status === 429 || /rate limit|too many/i.test(m)) return 'A lot of people are trying Creide on your network right now.';
       if (/anonymous.*(disabled|not enabled)/i.test(m)) return 'Trying without signing in is switched off right now.';
       logCheckFail('other', String(error.status || '').slice(0, 20));
       return `Couldn\u2019t start a guest lesson (${m.slice(0, 80) || 'error ' + error.status}).`;
@@ -262,11 +264,12 @@ function Home() {
     <main className="screen home">
       <Menu />
       {!sheet && !signIn && <PassLapseSheet />}
+      {!sheet && !signIn && <RenameNotice />}
       {config?.mode === 'full' && me && !me.signedIn && (
         <button className="loginpill" onClick={() => google('')} disabled={gBusy}>{gBusy && !signIn ? 'One moment…' : 'Log in'}</button>
       )}
       <div className="center">
-        <div className="mark">chalk</div>
+        <Brand size={88} />
         <form className={'ask' + (listening || pvMic ? ' mic' : '')} onSubmit={(e) => { e.preventDefault(); ask(q); }}>
           {listening || pvMic ? (
             <MicBar level={() => (pvMic ? Math.abs(Math.sin(Date.now() / 260)) * (0.3 + Math.random() * 0.6) : lis.current?.level() ?? 0)} onStop={pvMic ? () => setPvMic(false) : mic} onCancel={() => { if (pvMic) { setPvMic(false); return; } lis.current?.cancel(); lis.current = null; setListening(false); setQ(''); }} />
@@ -296,7 +299,7 @@ function Home() {
             <h3 className="hand">This browser can&rsquo;t start a free try</h3>
             <p className="muted">&ldquo;{checkFailed}&rdquo;</p>
             <p className="muted">
-              Chalk couldn&rsquo;t confirm this is a normal browser. It usually works in {isIOS() ? 'Safari' : 'Chrome'}, especially if you opened Chalk from inside another app. Your question comes with you.
+              Creide couldn&rsquo;t confirm this is a normal browser. It usually works in {isIOS() ? 'Safari' : 'Chrome'}, especially if you opened Creide from inside another app. Your question comes with you.
             </p>
             <div className="row" style={{ marginTop: 12 }}>
               {(isIOS() || isAndroid()) && <button className="btn pri" onClick={() => openElsewhere(checkFailed)}>{isIOS() ? 'Open in Safari' : 'Open in Chrome'}</button>}

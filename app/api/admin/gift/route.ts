@@ -62,7 +62,7 @@ export async function POST(req: Request) {
   const endAt = new Date(end as string);
   const { data: news } = await db.from('announcements').insert({
     title: `You've got a free ${name}`,
-    body: `It's on Chalk. Learn up to ${fairUseDay} lessons a day until ${until(endAt, days)}. Enjoy it.`,
+    body: `It's on Creide. Learn up to ${fairUseDay} lessons a day until ${until(endAt, days)}. Enjoy it.`,
     to_user: to,
     ends_at: endAt.toISOString(),
   }).select('id').single();

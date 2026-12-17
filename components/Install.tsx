@@ -16,7 +16,7 @@ function isIos() {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
 
-/** Whether Chalk can be installed here, and how. */
+/** Whether Creide can be installed here, and how. */
 export function useInstall() {
   const [bip, setBip] = useState<Bip | null>(null);
   const [ios, setIos] = useState(false);
@@ -64,12 +64,12 @@ export function InstallSheet() {
   return (
     <>
       <div className="scrim" onClick={close} />
-      <div className="sheet" role="dialog" aria-label="Install Chalk">
+      <div className="sheet" role="dialog" aria-label="Install Creide">
         <div className="grab" />
-        <h3 className="hand">Install Chalk</h3>
+        <h3 className="hand">Install Creide</h3>
         {ios ? (
           <>
-            <p className="muted">Put Chalk on your home screen so it opens like an app.</p>
+            <p className="muted">Put Creide on your home screen so it opens like an app.</p>
             <ol className="iosteps">
               <li><span className="ic"><Icon name="share" /></span>Tap Share in the browser bar</li>
               <li><span className="ic"><Icon name="plus" /></span>Choose Add to Home Screen</li>
@@ -78,7 +78,7 @@ export function InstallSheet() {
           </>
         ) : (
           <>
-            <p className="muted">Open Chalk from your home screen or desktop, full screen, like any other app.</p>
+            <p className="muted">Open Creide from your home screen or desktop, full screen, like any other app.</p>
             <div className="row">
               <button className="btn" onClick={close}>Not now</button>
               <button className="btn pri" onClick={async () => { await install(); close(); }}>Install</button>

@@ -67,7 +67,7 @@ function Preview({ title, body, photo }: { title: string; body: string; photo: s
     <div className="sheet-sim" aria-label="Preview of the popup">
       <div className="grab" />
       {photo && <figure className="news-ph"><img src={photo} alt="" /></figure>}
-      <h3 className="hand">{title.trim() || 'From Chalk'}</h3>
+      <h3 className="hand">{title.trim() || 'From Creide'}</h3>
       <p className="news-body">{body.trim() || 'Your message shows here.'}</p>
       <div className="row"><span className="btn pri">Got it</span></div>
     </div>
@@ -203,7 +203,7 @@ function Messages() {
         {editId != null && <label className="field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} style={{ width: 'auto' }} /><span className="muted" style={{ fontSize: 13 }}>Show again to everyone who already saw it</span></label>}
         <div className="row"><button className="btn pri" disabled={busy || !body.trim()}>{busy ? (editId != null ? 'Saving…' : 'Sending…') : editId != null ? 'Save changes' : 'Send'}</button></div>
       </form>
-      <p className="muted adm-pad" style={{ fontSize: 13 }}>It pops up once, the next time they open Chalk, never during a lesson. If several are waiting, only the newest pops up; the rest are in Help under What&rsquo;s new. <Link href="/?pv=news" style={{ color: 'var(--ink)' }}>Preview the newest</Link></p>
+      <p className="muted adm-pad" style={{ fontSize: 13 }}>It pops up once, the next time they open Creide, never during a lesson. If several are waiting, only the newest pops up; the rest are in Help under What&rsquo;s new. <Link href="/?pv=news" style={{ color: 'var(--ink)' }}>Preview the newest</Link></p>
       {picker && (
         <>
           <div className="scrim" onClick={() => setPicker(false)} />
@@ -242,7 +242,7 @@ function Messages() {
           {list.length ? list.map((m) => (
             <li key={m.id} className="adm-lesson">
               <span className="adm-main">
-                <b>{m.title || 'From Chalk'}</b>
+                <b>{m.title || 'From Creide'}</b>
                 <span>{m.body}</span>
                 <span>{m.to_user ? `To ${m.toName}` : 'To everyone'} · {when(m.created_at)}{m.ends_at ? ` · ${running(m) ? 'until' : 'ended'} ${when(m.ends_at)}` : ''}</span>
               </span>

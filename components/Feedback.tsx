@@ -125,7 +125,7 @@ export function PassLapseSheet() {
       <div className="scrim" onClick={() => close(true)} />
       <div className="sheet" role="dialog" aria-label="Quick question">
         <div className="grab" />
-        <h3 className="hand">What would make Chalk worth it for you?</h3>
+        <h3 className="hand">What would make Creide worth it for you?</h3>
         <p className="muted">Your pass ended. One honest line helps us more than anything.</p>
         <FbText value={text} onChange={setText} placeholder="Be blunt" label="Your answer" />
         <div className="row"><button className="btn" onClick={() => close(true)}>Not now</button><button className="btn pri" disabled={!text.trim()} onClick={() => close(false)}>Send</button></div>

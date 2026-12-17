@@ -10,7 +10,7 @@ import type { Outline, Step } from '../types';
 export type SteerKind = 'redirect' | 'continue' | 'question' | 'unrelated' | 'unclear';
 export interface SteerPlan { kind: SteerKind; instruction: string; chapter: string; steps: string[] }
 
-const SYSTEM = `You help Chalk, an app that teaches with short narrated whiteboard lessons, follow what a learner says.
+const SYSTEM = `You help Creide, an app that teaches with short narrated whiteboard lessons, follow what a learner says.
 You get the lesson's outline, where the learner is, what they said, and the mode.
 Decide what they want:
 - "redirect": they want the rest taught differently (another method, an example, more visual, slower, step-by-step maths, a different angle, skip ahead, focus on one part).

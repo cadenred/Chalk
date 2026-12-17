@@ -3,13 +3,13 @@ import { aiOn, env } from './env';
 
 export interface Clarify { question: string; options: { label: string; query: string }[] }
 
-const SYSTEM = `You screen requests to Chalk, an app that teaches any topic as a short narrated whiteboard lesson.
+const SYSTEM = `You screen requests to Creide, an app that teaches any topic as a short narrated whiteboard lesson.
 Decide if the request is clear enough to teach right away.
 Ask only when it really is unclear:
 - the key word has several common, unrelated meanings and nothing picks one (e.g. "mercury": planet, element, god; "cell": biology, battery, prison);
 - or the topic is far too broad for a 5-minute lesson (e.g. "teach me physics"), so offer angles or starting points.
 Do not ask when one meaning clearly dominates for a student, or the request already says enough.
-"Chalk" on its own means the rock or blackboard chalk, not this app.
+"Chalk" or "Creide" on its own means the rock or blackboard chalk or similar, not this app (Creide was formerly called Chalk).
 Reply with one JSON object and nothing else:
 {"clear": true}
 or

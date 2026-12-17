@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { LearnMore } from './LearnMore';
 import { FbText } from './Feedback';
 
 export const DIRECTION_CHIPS = ['Simpler', 'Use an example', 'More visual', 'Step-by-step maths'] as const;
@@ -21,7 +22,7 @@ export function DirectionSheet({ onPick, onClose, busy }: { onPick: (text: strin
       <div className="scrim" onClick={() => !busy && onClose()} />
       <div className="sheet" role="dialog" aria-label="Teach it differently">
         <div className="grab" />
-        <h3 className="hand">How should Chalk teach the rest?</h3>
+        <h3 className="hand">How should Creide teach the rest?</h3>
         <div className="chips">
           {DIRECTION_CHIPS.map((c) => <button key={c} className="chip" disabled={busy} onClick={() => onPick(c)}>{c}</button>)}
         </div>
@@ -99,7 +100,7 @@ export function ConfirmCostSheet({ onGo, onClose, busy }: { onGo: () => void; on
       <div className="sheet" role="dialog" aria-label="Make your own version">
         <div className="grab" />
         <h3 className="hand">Make your own version?</h3>
-        <p className="muted">This lesson is shared, so Chalk makes you your own copy, and the copy changes its direction. It uses one of your lessons for today. The original stays as it is.</p>
+        <p className="muted">This lesson is shared, so Creide makes you your own copy to change. The original stays as it is. <LearnMore to="questions" text="Learn more" /></p>
         <div className="row">
           <button className="btn" disabled={busy} onClick={onClose}>Keep watching</button>
           <button className="btn pri" disabled={busy} onClick={onGo}>{busy ? 'One moment…' : 'Change direction'}</button>
@@ -109,7 +110,7 @@ export function ConfirmCostSheet({ onGo, onClose, busy }: { onGo: () => void; on
   );
 }
 
-/** They want the lesson to go somewhere it doesn't: say so in Chalk's words and let them choose. */
+/** They want the lesson to go somewhere it doesn't: say so in Creide's words and let them choose. */
 export function DirectionCard({ say, note, busy, onGo, onClose }: { say: string; note: string; busy: boolean; onGo: () => void; onClose: () => void }) {
   return (
     <>

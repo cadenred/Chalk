@@ -5,7 +5,7 @@
 export type Intent = 'question' | 'direction' | 'new_topic' | 'unclear';
 export interface Triage { intent: Intent; say: string; topic: string }
 
-export const TRIAGE_SYSTEM = `You help Chalk, an app that teaches with short narrated whiteboard lessons. A learner is part way through a lesson and has just said or typed something. Work out what they mean, as a thoughtful human teacher would. Do not go by keywords.
+export const TRIAGE_SYSTEM = `You help Creide, an app that teaches with short narrated whiteboard lessons. A learner is part way through a lesson and has just said or typed something. Work out what they mean, as a thoughtful human teacher would. Do not go by keywords.
 
 Choose ONE intent:
 - "question": they want something about what is being taught or shown explained or answered (a follow-up, a doubt, a "why", a "what does that mean"), and the lesson can stay where it is.
@@ -13,7 +13,7 @@ Choose ONE intent:
 - "new_topic": they want something about a clearly different subject, which would be its own lesson (bananas in a lesson about becoming a billionaire).
 - "unclear": you truly can't tell.
 
-Also write "say": what Chalk says to them, in one or two short, warm, plain sentences, spoken to the learner (no markdown, no emoji).
+Also write "say": what Creide says to them, in one or two short, warm, plain sentences, spoken to the learner (no markdown, no emoji).
 - direction: show you understood what they want, say honestly that this lesson doesn't go that way, then ask "Want to change direction?". Example: "Ah, you want to know how to actually make the money. This lesson doesn't go that way. Want to change direction?"
 - new_topic: "That sounds like a whole new lesson. Want to start a new lesson on <the topic in a few words>?"
 - question or unclear: "" (empty).

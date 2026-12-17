@@ -57,13 +57,13 @@ function Thinking({ t }: { t: PlayerView['thinking'] | undefined }) {
 function PREVIEW_CARDS(pv: string, free: number): Card | null {
   const last = pv === 'recap_last';
   switch (pv) {
-    case 'busy': return { kind: 'error', step: 2, code: 'busy', message: 'Chalk is very busy right now. Please try again in a little while.' };
-    case 'busy_upgrade': return { kind: 'error', step: 2, code: 'busy_upgrade', message: 'Chalk is busy right now. Pass holders get priority, so their lessons keep going.' };
-    case 'busy_guest': return { kind: 'error', step: 2, code: 'busy_guest', message: 'Chalk is very busy right now. Sign in to keep going, or watch a lesson from the library.' };
+    case 'busy': return { kind: 'error', step: 2, code: 'busy', message: 'Creide is very busy right now. Please try again in a little while.' };
+    case 'busy_upgrade': return { kind: 'error', step: 2, code: 'busy_upgrade', message: 'Creide is busy right now. Pass holders get priority, so their lessons keep going.' };
+    case 'busy_guest': return { kind: 'error', step: 2, code: 'busy_guest', message: 'Creide is very busy right now. Sign in to keep going, or watch a lesson from the library.' };
     case 'guest_limit': return { kind: 'error', step: 0, code: 'guest_limit', message: `Sign in to keep going. You get ${free} free lesson${free === 1 ? '' : 's'} every day.` };
     case 'error': return { kind: 'error', step: 2, code: '500', message: "Step 3 of 7 couldn't be written. Steps 1 to 2 are safe." };
     case 'start_error': return { kind: 'error', code: '500', message: 'Could not start that lesson.' };
-    case 'askfail': return { kind: 'askfail', question: 'Why does the current stay the same?', message: 'Couldn\u2019t reach Chalk. Check your connection and try again.', code: 'net' };
+    case 'askfail': return { kind: 'askfail', question: 'Why does the current stay the same?', message: 'Couldn\u2019t reach Creide. Check your connection and try again.', code: 'net' };
     case 'unfinished': return { kind: 'unfinished', message: 'Unfinished: 4 of 7 steps', step: 4 };
     case 'end': case 'end_guest': case 'end_copy': case 'rate': return { kind: 'end', live: true };
     case 'recap': case 'recap_last': return { kind: 'recap', chapter: 1, title: 'How voltage divides', items: ['Resistors in series share the voltage', 'The bigger resistor gets the bigger share', 'V = I \u00d7 R holds at every step'], cur: -1, last };
@@ -219,7 +219,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
       router.replace(`/l/${encodeURIComponent(j.id)}?live=1&step=${j.step}&r=${Date.now()}`);
     } catch {
       if (mode === 'auto') p.releaseHold(false);
-      toast('Couldn\u2019t reach Chalk. Try again.');
+      toast('Couldn\u2019t reach Creide. Try again.');
     } finally { setSteering(false); }
   };
   /** Typed or spoken ask: the small model decides what they meant before anything is answered or changed. */
@@ -452,7 +452,7 @@ export function PlayerScreen({ id, live, startAt, startFrac = 0 }: { id: string;
   /* ---------- misc ---------- */
   const share = async () => {
     const url = `${location.origin}/l/${meta?.slug || meta?.id || id}`;
-    const title = view?.title || meta?.title || 'Chalk';
+    const title = view?.title || meta?.title || 'Creide';
     if (navigator.share) { navigator.share({ title, url }).catch(() => {}); return; }
     try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast(url); }
   };

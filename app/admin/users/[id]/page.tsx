@@ -11,7 +11,7 @@ import { type Detail, ago, day, getJson, keepScroll, money, paidLine, plan, rest
 
 type Tab = 'lessons' | 'activity' | 'payments' | 'feedback';
 const ACT: Record<string, string> = {
-  landing: 'Saw the website', try: 'Tapped Try Chalk', open: 'Opened Chalk', start: 'Started a new lesson', done: 'Finished a lesson',
+  landing: 'Saw the website', try: 'Tapped Try Creide', open: 'Opened Creide', start: 'Started a new lesson', done: 'Finished a lesson',
   signin: 'Signed in', complete: 'Watched to the end', fail: 'Hit an error', ask: 'Asked a question', simpler: 'Tapped Simpler',
 };
 const FB: Record<string, string> = { rating: 'Rating', report: 'Report', help: 'Help message', pass_lapse: 'After their pass ended', lesson_fail: 'After an error' };

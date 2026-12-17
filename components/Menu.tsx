@@ -84,7 +84,7 @@ export function Menu() {
           <span className="ic"><Icon name="news" /></span>What&rsquo;s new{unseen > 0 || pvm === 'newdot' ? <i className="newdot" aria-label="New" /> : null}
         </button>
         <Link tabIndex={open ? 0 : -1} href="/account" className={going === "/account" ? "go" : undefined} onClick={() => tap("/account")}><span className="ic"><Icon name="user" /></span>Account{fbNew > 0 ? <i className="newdot" aria-label="New feedback" /> : planTag ? <em className={lastDays ? 'hi' : undefined}>{planTag}</em> : null}</Link>
-        {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Chalk</button> : null}
+        {canInstall ? <button tabIndex={open ? 0 : -1} onClick={() => { setOpen(false); openInstall(); }}><span className="ic"><Icon name="install" /></span>Install Creide</button> : null}
       </nav>
       {showUpgrade && !open && <Link href="/credits" className="upgrade">Upgrade</Link>}
       {news && (

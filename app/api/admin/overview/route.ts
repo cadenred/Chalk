@@ -70,7 +70,7 @@ export async function GET(req: Request) {
   const returned = ps.filter((p) => [...p.openDays].some((d) => d >= 1 && d <= 7)).length;
   const funnel = [
     { key: 'landing', label: 'Saw the website', n: has('landing') },
-    { key: 'try', label: 'Tapped Try Chalk', n: has('try') },
+    { key: 'try', label: 'Tapped Try Creide', n: has('try') },
     { key: 'start', label: 'Started a first lesson', n: has('start') },
     { key: 'done', label: 'Finished a lesson', n: has('done') },
     { key: 'signin', label: 'Signed in with Google', n: has('signin') },

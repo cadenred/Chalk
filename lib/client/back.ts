@@ -10,7 +10,7 @@ export function noteNavigation(prev: string | null) {
 }
 
 /**
- * Back to wherever they came from inside Chalk. Opened straight from a link, a fresh tab
+ * Back to wherever they came from inside Creide. Opened straight from a link, a fresh tab
  * or the installed app (nothing to go back to)? Then Home.
  */
 export function useBack(fallback = '/') {

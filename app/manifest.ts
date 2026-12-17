@@ -2,12 +2,12 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Chalk',
-    short_name: 'Chalk',
+    name: 'Creide',
+    short_name: 'Creide',
     description: 'Ask anything. Watch the answer.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#0c0d0e',
+    background_color: '#1F2A24',
     theme_color: '#0c0d0e',
     orientation: 'portrait',
     icons: [

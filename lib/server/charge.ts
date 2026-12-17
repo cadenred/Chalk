@@ -16,7 +16,7 @@ export async function useOne(user: SessionUser, req: Request): Promise<string | 
     const { ip, device } = clientIds(req);
     const { data: g, error } = await admin().rpc('use_guest_lesson', { p_user: user.id, p_device: device, p_ip: ip, p_ip_cap: env.guestPerIpDay });
     if (error) { console.error('[chalk] guest lesson (run migration 0010_guest.sql?)', error.message); return fail(401, 'Sign in to start a new lesson.'); }
-    return g === 'free' ? 'free' : guestLimit(g === 'network' ? 'A lot of people are trying Chalk on your network today.' : 'This phone has already had its free lesson today.');
+    return g === 'free' ? 'free' : guestLimit(g === 'network' ? 'A lot of people are trying Creide on your network today.' : 'This phone has already had its free lesson today.');
   }
   const { data: charge, error } = await admin().rpc('use_lesson', { p_user: user.id, p_cap: fairUseDay, p_free: env.freePerDay });
   if (error) { console.error('[chalk] spend', error); return fail(500, 'Could not check your balance.'); }

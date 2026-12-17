@@ -50,10 +50,10 @@ async function load(): Promise<{ news: News[]; seenAt: string | null } | null> {
 }
 
 const SAMPLE_REPLY: News = { id: 0, title: 'About your message', quote: 'The lesson was too fast for me', body: 'Thanks for telling us. We have slowed the pace, and you can press Simpler any time to hear a step again in easier words.', created_at: new Date().toISOString(), ends_at: null, personal: true };
-const SAMPLE: News = { photo: { url: '/news/5.webp' }, id: 0, title: 'New: keep going after a lesson', body: 'When a lesson ends, tap Keep going and ask what you want next. Chalk carries on on the same board.', created_at: new Date().toISOString(), ends_at: null };
+const SAMPLE: News = { photo: { url: '/news/5.webp' }, id: 0, title: 'New: keep going after a lesson', body: 'When a lesson ends, tap Keep going and ask what you want next. Creide carries on on the same board.', created_at: new Date().toISOString(), ends_at: null };
 
 /**
- * A message from Chalk pops up once, on the next open. If several came in since, only the newest pops up;
+ * A message from Creide pops up once, on the next open. If several came in since, only the newest pops up;
  * the rest are in Help, under What's new. Never during a lesson or onboarding.
  */
 export function NewsPopup() {
@@ -85,10 +85,10 @@ export function NewsPopup() {
   return (
     <>
       <div className="scrim" onClick={close} />
-      <div className="sheet" role="dialog" aria-label="Message from Chalk">
+      <div className="sheet" role="dialog" aria-label="Message from Creide">
         <div className="grab" />
         {show.n.photo && <NewsPhoto p={show.n.photo} />}
-        <h3 className="hand">{show.n.title || 'From Chalk'}</h3>
+        <h3 className="hand">{show.n.title || 'From Creide'}</h3>
         {show.n.quote && <p className="news-q">You wrote: &ldquo;{show.n.quote}&rdquo;</p>}
         <p className="news-body">{show.n.body}</p>
         <div className="row"><button className="btn pri" onClick={close} autoFocus>Got it</button></div>
@@ -103,7 +103,7 @@ export function PopupPreview({ title, body, quote, photo }: { title: string; bod
     <div className="sheet-sim" aria-label="Preview of the popup">
       <div className="grab" />
       {photo && <figure className="news-ph"><img src={photo} alt="" /></figure>}
-      <h3 className="hand">{title.trim() || 'From Chalk'}</h3>
+      <h3 className="hand">{title.trim() || 'From Creide'}</h3>
       {quote && <p className="news-q">You wrote: &ldquo;{quote}&rdquo;</p>}
       <p className="news-body">{body.trim() || 'Your reply shows here.'}</p>
       <div className="row"><span className="btn pri">Got it</span></div>
@@ -140,7 +140,7 @@ export function WhatsNew({ empty }: { empty?: string }) {
       <article className="wn-hero">
         {first.photo && <NewsPhoto p={first.photo} />}
         <div className="wn-t">
-          <b className="hand">{first.title || 'From Chalk'}</b>
+          <b className="hand">{first.title || 'From Creide'}</b>
           <span className="wn-d">{day(first.created_at)}</span>
           {first.quote && <p className="news-q">You wrote: &ldquo;{first.quote}&rdquo;</p>}
           <p className="wn-p">{first.body}</p>
@@ -153,7 +153,7 @@ export function WhatsNew({ empty }: { empty?: string }) {
           <div key={n.id} className={'wn-row' + (o ? ' open' : '')}>
             <button aria-expanded={o} onClick={() => setOpenId(o ? null : n.id)}>
               {n.photo && !o && <img className="wn-th" src={n.photo.url} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
-              <span className="wn-tt"><b className="hand">{n.title || 'From Chalk'}</b><small>{day(n.created_at)}</small></span>
+              <span className="wn-tt"><b className="hand">{n.title || 'From Creide'}</b><small>{day(n.created_at)}</small></span>
               <Icon name={o ? 'close' : 'plus'} />
             </button>
             {o && <>{n.photo && <NewsPhoto p={n.photo} />}{n.quote && <p className="news-q">You wrote: &ldquo;{n.quote}&rdquo;</p>}<p className="wn-p">{n.body}</p></>}

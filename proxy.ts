@@ -1,5 +1,5 @@
 /* Runs before every page and API request (Next.js 16 "proxy", formerly middleware):
- *  1. Blocks cross-site writes to the API (CSRF): a POST/DELETE must come from Chalk's own pages.
+ *  1. Blocks cross-site writes to the API (CSRF): a POST/DELETE must come from Creide's own pages.
  *  2. Keeps the Supabase auth cookie fresh. */
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
@@ -20,7 +20,7 @@ function sameOrigin(req: NextRequest) {
 
 export async function proxy(req: NextRequest) {
   if (req.nextUrl.pathname.startsWith('/api/') && !SAFE.has(req.method) && !sameOrigin(req)) {
-    return NextResponse.json({ error: 'Blocked: that request did not come from Chalk.', code: 'origin' }, { status: 403 });
+    return NextResponse.json({ error: 'Blocked: that request did not come from Creide.', code: 'origin' }, { status: 403 });
   }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;

@@ -7,15 +7,15 @@ import { caveatBold } from '@/lib/server/og/caveat';
 export const dynamic = 'force-dynamic';
 
 
-/** The picture a shared lesson link shows (WhatsApp etc.): the lesson's own board drawing, its topic, and the Chalk name.
- *  Private, hidden or unfinished lessons get the plain Chalk card instead, so a share never leaks what someone asked. */
+/** The picture a shared lesson link shows (WhatsApp etc.): the lesson's own board drawing, its topic, and the Creide name.
+ *  Private, hidden or unfinished lessons get the plain Creide card instead, so a share never leaks what someone asked. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const plain = () => new Response(null, { status: 302, headers: { location: '/opengraph-image.png', 'cache-control': 'public, max-age=300' } });
   try {
     let title = '';
     let steps = staticLesson(id)?.steps;
-    if (steps) title = id === 'demo' ? "Thevenin's theorem" : 'How Chalk works';
+    if (steps) title = id === 'demo' ? "Thevenin's theorem" : 'How Creide works';
     else {
       const l = await store.getLesson(id);
       // a learner's own copy of a lesson is fine to share; mature-content, admin-hidden and thumbs-down lessons keep the plain card
@@ -55,7 +55,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       (
         <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', background: '#0c0d0e', fontFamily: fam, color: '#efefef' }}>
           <div style={{ display: 'flex', flexDirection: 'column', width: art ? 520 : 1000, marginLeft: art ? 90 : 100 }}>
-            <div style={{ display: 'flex', fontSize: 76, fontWeight: 700, lineHeight: 1, color: '#bdbdbd' }}>chalk</div>
+            <div style={{ display: 'flex', fontSize: 76, fontWeight: 700, lineHeight: 1, color: '#bdbdbd' }}>creide</div>
             <div style={{ display: 'flex', fontSize: size, lineHeight: 1, marginTop: 14, color: '#efefef' }}>{title.length > 90 ? title.slice(0, 88) + '…' : title}</div>
           </div>
           {art ? (

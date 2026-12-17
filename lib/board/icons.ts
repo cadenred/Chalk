@@ -1,4 +1,4 @@
-/* Chalk icons: simple line drawings the model can place by name instead of
+/* Creide icons: simple line drawings the model can place by name instead of
  * drawing boxes. Each is SVG path data in a 100x100 box, stroked only (filled
  * parts end in "F"-tagged paths). Keep them plain and recognisable, like a
  * teacher's quick sketch. */

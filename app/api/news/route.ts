@@ -5,7 +5,7 @@ import { imageFor } from '@/lib/server/news-photos';
 
 export const dynamic = 'force-dynamic';
 
-/** Messages from Chalk for this person: to everyone, or to them. Newest first. */
+/** Messages from Creide for this person: to everyone, or to them. Newest first. */
 export async function GET() {
   if (mode !== 'full') return json({ news: [], seenAt: null });
   const user = await currentUser({ guests: true });

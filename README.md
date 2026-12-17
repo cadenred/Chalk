@@ -1,4 +1,4 @@
-# Chalk
+# Creide
 
 Ask to be shown anything. A voice teaches while drawing on a live board, in sync. Tap or circle any part to ask about it, hold the mic to interrupt.
 

@@ -1,4 +1,4 @@
-/* Builds Chalk's compact map data from Natural Earth (public domain) and
+/* Builds Creide's compact map data from Natural Earth (public domain) and
  * geoBoundaries regions (per-country open licenses, via @paramira/geo-packs data).
  * Usage: node build-geo.mjs <naturalEarthGeojsonDir> <geoPacksDataDir> <outDir>
  * Coordinates are stored as integers: lon*100, lat*100 (about 1 km). */

@@ -68,7 +68,7 @@ export function FeedbackView() {
     const item = sel, reply = text, before = d;
     patchItem(item.id, (i) => ({ ...i, reply, repliedAt: new Date().toISOString(), done: true }));
     setSel(null); setText('');
-    toast('Sent. They see it next time they open Chalk.');
+    toast('Sent. They see it next time they open Creide.');
     const r = await fetch('/api/admin/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'reply', id: item.id, text: reply }) }).catch(() => null);
     const j = r ? await r.json().catch(() => ({})) : {};
     if (!r || !r.ok) { setD(before); setSel(item); setText(reply); toast(j.error || 'The reply didn’t send. Put back.'); return; }
@@ -76,7 +76,7 @@ export function FeedbackView() {
   };
   const mailto = (i: Item) => {
     const q = i.body ? `\n\n> ${i.body.replace(/\n/g, '\n> ')}` : '';
-    return `mailto:${encodeURIComponent(i.person?.email || '')}?subject=${encodeURIComponent('About your message to Chalk')}&body=${encodeURIComponent(text.trim() + q)}`;
+    return `mailto:${encodeURIComponent(i.person?.email || '')}?subject=${encodeURIComponent('About your message to Creide')}&body=${encodeURIComponent(text.trim() + q)}`;
   };
   const del = async (id: string) => {
     if (!confirm('Delete this lesson for everyone?')) return;

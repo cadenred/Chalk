@@ -5,7 +5,7 @@ export const ADOPT_KEY = 'chalk_guest_adopt';
 
 /**
  * Google sign-in from anywhere in the app. A guest keeps their lesson and progress: their guest
- * account is linked to Google (same user id). If that Google account already has a Chalk account,
+ * account is linked to Google (same user id). If that Google account already has a Creide account,
  * Google sign-in happens normally and a signed token moves the guest's lesson across afterwards.
  * Returns an error message, or null when the browser is on its way to Google.
  */

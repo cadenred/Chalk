@@ -102,7 +102,7 @@ export default function AdminOverview() {
                   <tr><td>AI for the first lesson</td><td>{names(d.compare.stayed.ai)}</td><td>{names(d.compare.left.ai)}</td></tr>
                 </tbody>
               </table>
-              <p className="muted adm-pad" style={{ fontSize: 13 }}>People who started a lesson at least 2 days ago. &ldquo;Came back&rdquo; means they opened Chalk again on a later day.</p>
+              <p className="muted adm-pad" style={{ fontSize: 13 }}>People who started a lesson at least 2 days ago. &ldquo;Came back&rdquo; means they opened Creide again on a later day.</p>
             </>
           )}
           <AiSwitch />

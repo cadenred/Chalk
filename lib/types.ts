@@ -1,5 +1,5 @@
 /*
- * Chalk lesson format.
+ * Creide lesson format.
  *
  * A lesson is a stream of lines (NDJSON). The same format is used for
  * stored lessons, live generation, and asides (questions, "Simpler", taps).
