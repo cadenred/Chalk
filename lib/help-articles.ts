@@ -18,7 +18,7 @@ export const HELP: HelpArticle[] = [
   },
   {
     slug: 'free-lessons', title: 'Free lessons', blurb: 'How many you get a day and when they refill',
-    intro: 'You get {free}. They refill at midnight, Ghana time.',
+    intro: 'You get {free}. They refill at midnight.',
     sections: [
       { h: 'What counts as a lesson', p: ['A new lesson is one Creide builds just for you. It counts once for the day however long it is and however many times you open it again.', 'If you come back to it on another day and it writes new steps, that counts as a lesson on that day.'] },
       { h: 'What is always free', list: ['Watching a lesson again.', 'Everything already in the library.', 'Asking questions during a lesson.'] },
@@ -31,7 +31,6 @@ export const HELP: HelpArticle[] = [
     intro: 'A pass gives you {cap}.',
     sections: [
       { p: ['Every new lesson takes real work to build, and the limit keeps Creide fast and fair for everyone. For almost everyone it is more than a day of studying.', 'If you reach it, your lessons come back the next day. Anything you already built, and the whole library, stays free to watch.'] },
-      { h: 'Gifted passes', p: ['A pass someone gives you works exactly like one you buy, including the daily limit.'] },
     ],
   },
   {

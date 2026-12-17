@@ -13,7 +13,7 @@ export const openHelp = () => window.dispatchEvent(new Event('chalk:help'));
 /** Small "?" button. The corner one sits top-right on every screen except the player, which has its own in the header. */
 export function HelpButton({ corner }: { corner?: boolean }) {
   const path = usePathname();
-  if (corner && path.startsWith('/l/')) return null;
+  if (corner && (path.startsWith('/l/') || path.startsWith('/help'))) return null;
   return (
     <button className={'round helpbtn' + (corner ? ' corner' : '')} aria-label="Help" onClick={openHelp}>
       <Icon name="help" />
