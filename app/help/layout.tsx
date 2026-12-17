@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Creide Support' };
 
 export default function HelpLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="hsite">
+    <div className="hsite page">
       <HelpHeader />
       {children}
       <footer className="hfoot">
