@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   twitter: { card: 'summary_large_image', title: 'Creide', description },
   applicationName: 'Creide',
   appleWebApp: { capable: true, title: 'Creide', statusBarStyle: 'black-translucent' },
-  icons: { icon: '/icons/icon-192.png', apple: '/icons/apple-touch-icon.png' },
+  icons: { icon: '/icons/v2-icon-192.png', apple: '/icons/v2-apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {
