@@ -70,6 +70,7 @@ export function layoutText(e: TextEl, placed: Box[]): TextEl[] {
   const wide = e.style === 'faint';
   const textWidth = (t: string, sz: number) => textWidthBase(t, sz, wide);
   if (e.style === 'credit') return [e];
+  if (e.style === 'checked') return [{ ...e, text: 'Checked', x: Math.max(40, Math.min(e.x, BOARD_W - 130)), size: 20, anchor: 'start' }];
   let size = e.size || 22;
   const anchor = e.anchor || 'start';
   const edge = 8;

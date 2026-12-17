@@ -9,6 +9,7 @@ import { store } from '@/lib/server/store';
 import { currentUser } from '@/lib/server/supabase';
 import { isFirstEver, refundOne, today, useOne } from '@/lib/server/charge';
 import { DEMO, DEMO_ID } from '@/lib/demo';
+import { SOLVE_PREFIX } from '@/lib/solve';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,12 +42,15 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const body = await parseBody(req, LessonBody, 'Ask a question first.');
   if (body instanceof Response) return body;
-  const query = body.query;
-  if (query.length < 3) return fail(400, 'Ask a question first.');
+  const solve = !!body.solve;
+  if (!solve && body.query.length > 300) return fail(400, 'That question is too long.');
+  if (body.query.length < 3) return fail(400, 'Ask a question first.');
+  // A snapped question is stored with a marker so it is solved and checked, and stays out of the library (it is someone's homework).
+  const query = solve ? SOLVE_PREFIX + body.query : body.query;
   // Before anything is charged: explicit requests are refused; sensitive ones stay out of the library.
-  const verdict = await moderate(query);
+  const verdict = await moderate(body.query);
   if (verdict === 'refuse') return fail(400, REFUSED_MSG, 'refused');
-  const keepPrivate = async (id: string) => { if (verdict === 'private') await store.updateLesson(id, { hidden: true, hidden_reason: 'sensitive' }).catch((e) => console.error('[chalk] hide', e)); return id; };
+  const keepPrivate = async (id: string) => { if (solve) await store.updateLesson(id, { hidden: true, hidden_reason: verdict === 'private' ? 'sensitive' : 'personal' }).catch((e) => console.error('[chalk] hide', e)); else if (verdict === 'private') await store.updateLesson(id, { hidden: true, hidden_reason: 'sensitive' }).catch((e) => console.error('[chalk] hide', e)); return id; };
   if (!aiOn) { console.error('[chalk] no AI key set: add ANTHROPIC_API_KEY or GEMINI_API_KEY, or CHALK_FAKE_AI=1 to test'); return fail(503, 'New lessons aren\u2019t available right now. The library still works.', 'no_ai'); }
   if (mode !== 'full') {
     const limited = await rateLimit(req, 'lesson', LIMITS.lesson);

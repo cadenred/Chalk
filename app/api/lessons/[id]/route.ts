@@ -4,6 +4,7 @@ import { mode } from '@/lib/server/env';
 import { store } from '@/lib/server/store';
 import { currentUser } from '@/lib/server/supabase';
 import type { LessonMeta } from '@/lib/types';
+import { plainQuery } from '@/lib/solve';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +34,7 @@ async function load(id: string) {
   // plays count real viewers: not the app owner, not the creator watching their own lesson being written
   if (!user?.owner && !(isOwner && l.status !== 'complete')) store.addPlay(l.id).catch(() => {});
   const meta: LessonMeta = {
-    id: l.id, slug: l.slug ?? undefined, title: l.title || l.query, query: l.query, subject: l.subject ?? undefined, status: l.status,
+    id: l.id, slug: l.slug ?? undefined, title: l.title || plainQuery(l.query), query: plainQuery(l.query), subject: l.subject ?? undefined, status: l.status,
     outline: l.outline, stepCount: l.step_count ?? 0, durationS: l.duration_s ?? undefined, createdAt: l.created_at, isOwner, hidden: !!l.hidden, hiddenReason: l.hidden_reason ?? undefined,
   };
   return json(meta);

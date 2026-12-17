@@ -26,6 +26,9 @@ svg.chalkb .dotring{fill:none;stroke:var(--chalk);stroke-width:calc(1.4px*var(--
 svg.chalkb .dotring.on{opacity:1}
 svg.chalkb .imgframe{fill:none;stroke:var(--chalk);stroke-width:calc(1.6px*var(--zs,1));opacity:.75}
 svg.chalkb image.reveal{transition:opacity .6s ease, clip-path .9s ease}
+svg.chalkb .badge{fill:var(--accent,#C99A2E)}
+svg.chalkb .badgetick{fill:none;stroke:#1F2A24;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+svg.chalkb text.hw.checked{fill:#1F2A24;font-style:normal;font-weight:700}
 svg.chalkb text.credit{font:calc(8px*var(--zs,1)) system-ui,sans-serif}
 `;
 
@@ -206,6 +209,13 @@ export class BoardEngine {
         this.fitText(t, e);
         const b = t.getBBox();
         g.insertBefore(el('rect', { x: b.x - 6, y: b.y - 6, width: b.width + 12, height: b.height + 12, class: 'hitr' }), t);
+        if (e.style === 'checked') {
+          // the gold "Checked" badge: a pill with a tick, shown once the answer has been verified
+          const pill = el('rect', { x: b.x - 26, y: b.y - 1, width: b.width + 36, height: b.height + 2, rx: (b.height + 2) / 2, class: 'badge' });
+          const cy = b.y + b.height / 2;
+          const tick = el('path', { d: `M${b.x - 17} ${cy} l4 4 l8 -8`, class: 'badgetick' });
+          g.insertBefore(tick, t); g.insertBefore(pill, tick);
+        }
         if (inst) { t.querySelectorAll('tspan').forEach((s) => ((s as SVGElement).style.transition = 'none')); t.classList.add('on'); }
         else raf2(() => t.classList.add('on'));
         break;

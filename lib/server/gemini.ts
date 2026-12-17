@@ -191,6 +191,7 @@ export async function geminiQuick(opts: { system: string; content: Anthropic.Con
   else for (const b of opts.content) {
     if (b.type === 'text') parts.push({ text: b.text });
     else if (b.type === 'image' && b.source.type === 'url') parts.push(await imagePart(b.source.url));
+    else if (b.type === 'image' && b.source.type === 'base64') parts.push({ inlineData: { mimeType: b.source.media_type, data: b.source.data } });
   }
   const res = await call('generateContent', {
     systemInstruction: { parts: [{ text: opts.system }] },

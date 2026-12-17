@@ -18,6 +18,7 @@ import { refillIn } from '@/lib/client/refill';
 import { googleSignIn } from '@/lib/client/signin';
 import { turnstileCheck, type CheckFail } from '@/lib/client/turnstile';
 import { PassLapseSheet } from '@/components/Feedback';
+import { loadSnap, patchSnap, readPhoto, saveSnap, solveAll, stopSolveAll, type SnapSet } from '@/lib/client/snap';
 
 interface Clarify { question: string; options: { label: string; query: string }[] }
 
@@ -40,8 +41,82 @@ function Home() {
   const [checkFailed, setCheckFailed] = useState<string | null>(null); // the question, while the safety-check help sheet is open
   const ta = useRef<HTMLTextAreaElement>(null);
   const lis = useRef<Listening | null>(null);
+  // snap a question: a photo is read for its questions, which are listed so the student opens one at a time
+  const pick = useRef<HTMLInputElement>(null);
+  const [snap, setSnap] = useState<SnapSet | null>(null);
+  const [snapState, setSnapState] = useState<null | 'reading' | 'list' | 'none' | 'error'>(null);
+  const [snapMsg, setSnapMsg] = useState('');
 
   useEffect(() => { if (sp.get('new') || sp.get('q')) ta.current?.focus(); }, [sp]);
+  // back from a worked question: show the list again
+  useEffect(() => {
+    if (sp.get('snap') !== '1') return;
+    const s = loadSnap();
+    if (s?.questions.length) { setSnap(s); setSnapState('list'); }
+  }, [sp]);
+  // while "Solve all" works in the background, keep the list's ticks fresh
+  useEffect(() => {
+    if (snapState !== 'list') return;
+    const t = setInterval(() => { const s = loadSnap(); if (s) setSnap({ ...s }); }, 1500);
+    return () => clearInterval(t);
+  }, [snapState]);
+
+  async function snapPhoto(file: File | undefined) {
+    if (!file) return;
+    if (isOffline()) { toast(OFFLINE_MSG); return; }
+    if (config && !config.ai) { toast('New lessons aren\u2019t available right now. The library still works.'); return; }
+    if (config?.mode === 'full') {
+      const m = me ?? (await refreshMe());
+      if (!m?.signedIn && !(config.guest && (m?.guestLeft ?? 0) > 0)) { setSignWhy(null); setSignIn('Snap a question'); return; }
+    }
+    setSnapState('reading');
+    try {
+      const image = await readPhoto(file);
+      const r = await fetchT('/api/snap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ image }) }, 60000);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { setSnapMsg(j.error || 'Creide couldn\u2019t read that photo. Try again.'); setSnapState('error'); return; }
+      const questions = (j.questions ?? []) as SnapSet['questions'];
+      if (!questions.length) { setSnapState('none'); return; }
+      const s: SnapSet = { questions, lessons: {}, done: [] };
+      saveSnap(s); setSnap(s);
+      if (questions.length === 1) { setSnapState(null); openSnap(0, s); return; }
+      setSnapState('list');
+    } catch (e) {
+      setSnapMsg(e instanceof NetError ? e.message : 'Creide couldn\u2019t read that photo. Try another.');
+      setSnapState('error');
+    }
+  }
+  async function openSnap(i: number, s0?: SnapSet) {
+    const s = s0 ?? snap ?? loadSnap();
+    if (!s) return;
+    const existing = s.lessons[i];
+    if (existing) { router.push(`/l/${existing}?live=1`); return; }
+    const guest = config?.mode === 'full' && !me?.signedIn;
+    setBusy(true);
+    try {
+      if (guest) {
+        const why = await guestLogin();
+        if (why === CHECK_FAILED) { setSnapState(null); setCheckFailed(s.questions[i].text.slice(0, 200)); return; }
+        if (why) { setSnapState(null); setSignWhy(why); setSignIn(s.questions[i].text.slice(0, 200)); return; }
+      }
+      unlockAudio();
+      const r = await fetchT('/api/lessons', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: s.questions[i].text, solve: true }) }, 25000);
+      const j = await r.json().catch(() => ({ error: `The server had a problem (error ${r.status}).` }));
+      if (j.code === 'guest_limit') { refreshMe(); setSnapState(null); setSignWhy(j.why || null); setSignIn(s.questions[i].text.slice(0, 200)); return; }
+      if (r.status === 402) { router.push('/credits?wall=1'); return; }
+      if (r.status === 401) { router.push('/login'); return; }
+      if (!r.ok) { toast(j.error || 'Could not start that question.'); return; }
+      refreshMe();
+      mark('start', { lesson: j.id });
+      const upd = patchSnap((x) => { x.lessons[i] = j.id; });
+      if (upd) setSnap({ ...upd });
+      try { sessionStorage.setItem('chalk_t0_' + j.id, String(Date.now())); } catch { /* ignore */ }
+      router.push(`/l/${j.id}?live=1`);
+    } catch (e) {
+      toast(e instanceof NetError ? e.message : "Can't reach the server. Check your connection and try again.");
+    } finally { setBusy(false); }
+  }
+
 
   // grow the textarea
   const grow = () => {
@@ -222,7 +297,7 @@ function Home() {
 
   // Signed-out visitors see the landing page; signed-in users get the search. Wait until we know which.
   // ?landing=1 previews it while signed in. In local mode (no accounts) it shows until "Try it free" is tapped once.
-  const wantsAsk = !!(sp.get('q') || sp.get('new'));
+  const wantsAsk = !!(sp.get('q') || sp.get('new') || sp.get('snap'));
   // Owner previews from Admin: sign-in sheet, a guest who couldn't start, the daily cap message.
   useEffect(() => {
     if (!me?.unlimited) return;
@@ -280,6 +355,10 @@ function Home() {
                 onChange={(e) => { setQ(e.target.value); grow(); }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q); } }}
               />
+              <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; snapPhoto(f); }} />
+              <button type="button" className="round" aria-label="Snap a question" onClick={() => pick.current?.click()} disabled={busy || snapState === 'reading'}>
+                <Icon name="camera" />
+              </button>
               <button type="button" className="round silver" aria-label={has ? 'Ask' : 'Speak your question'} onClick={mic} disabled={busy}>
                 <Icon name={has ? 'send' : 'mic'} />
               </button>
@@ -290,6 +369,54 @@ function Home() {
           {hit?.same ? 'Already in the library. Watch it now' : 'A related lesson is in the library. Watch it'}
         </button>
       </div>
+
+      {snapState && (
+        <>
+          <div className="scrim" onClick={() => snapState !== 'reading' && setSnapState(null)} />
+          <div className="sheet" role="dialog" aria-label="Snapped questions">
+            <div className="grab" />
+            {snapState === 'reading' && (
+              <>
+                <h3 className="hand">Reading your photo</h3>
+                <p className="muted">Finding the questions <span className="dots"><i /><i /><i /></span></p>
+              </>
+            )}
+            {(snapState === 'none' || snapState === 'error') && (
+              <>
+                <h3 className="hand">{snapState === 'none' ? 'No question found' : 'Couldn\u2019t read that'}</h3>
+                <p className="muted">{snapState === 'none' ? 'That photo doesn\u2019t show a question I can work on. Try one with the question in clear view, in good light.' : snapMsg}</p>
+                <div className="row">
+                  <button className="chip ghost" onClick={() => setSnapState(null)}>Close</button>
+                  <button className="chip" onClick={() => { setSnapState(null); pick.current?.click(); }}>Try another photo</button>
+                </div>
+              </>
+            )}
+            {snapState === 'list' && snap && (
+              <>
+                <h3 className="hand">Found {snap.questions.length} question{snap.questions.length === 1 ? '' : 's'}</h3>
+                <p className="muted">Pick one. Each opens as its own lesson, worked out step by step and checked.{snap.done.length ? ` ${snap.done.length} done.` : ''}</p>
+                <div className="snaplist">
+                  {snap.questions.map((q, i) => (
+                    <button key={i} className="snaprow" disabled={busy} onClick={() => openSnap(i)}>
+                      <span className="snapn">{q.n}</span>
+                      <span className="snapt">{q.preview || q.text.slice(0, 60)}</span>
+                      <span className="snapst">{snap.done.includes(i) ? 'Done' : snap.lessons[i] ? 'Ready' : ''}</span>
+                    </button>
+                  ))}
+                </div>
+                {snap.note && <p className="muted">{snap.note}</p>}
+                <div className="row">
+                  <button className="chip ghost" onClick={() => { setSnapState(null); pick.current?.click(); }}>Another photo</button>
+                  {(me?.pass || me?.unlimited) && snap.all !== 'finished' && (snap.all === 'running'
+                    ? <button className="chip ghost" onClick={() => { stopSolveAll(); }}>Stop writing the rest</button>
+                    : <button className="chip" onClick={() => { solveAll(); }}>Solve all</button>)}
+                </div>
+                {(me?.pass || me?.unlimited) && snap.all === 'running' && <p className="muted">Writing the rest in the background. Each one still opens when you pick it.</p>}
+              </>
+            )}
+          </div>
+        </>
+      )}
 
       {checkFailed != null && (
         <>

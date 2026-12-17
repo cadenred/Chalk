@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { PlayerScreen } from '@/components/PlayerScreen';
 import { staticLesson } from '@/lib/demo';
 import { store } from '@/lib/server/store';
+import { plainQuery } from '@/lib/solve';
 
 const SITE_DESC = 'Ask anything. Watch the answer drawn on a board while it talks you through it, step by step. Tap any part to ask about it.';
 
@@ -13,7 +14,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     if (staticLesson(id)) title = id === 'demo' ? "Thevenin's theorem" : 'How Creide works';
     else {
       const l = await store.getLesson(id);
-      if (l && l.status === 'complete' && (!l.hidden || l.hidden_reason === 'personal')) title = (l.title || l.query || '').trim();
+      if (l && l.status === 'complete' && (!l.hidden || l.hidden_reason === 'personal')) title = (l.title || plainQuery(l.query || '')).trim();
     }
     if (!title) return {};
     const img = [{ url: `/api/lessons/${encodeURIComponent(id)}/share`, width: 1200, height: 630, alt: 'Creide' }];

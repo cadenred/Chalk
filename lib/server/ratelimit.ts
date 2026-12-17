@@ -54,6 +54,7 @@ export const LIMITS = {
   aside: [{ per: 'user', n: 40, windowS: 600 }, { per: 'ip', n: 500, windowS: 600 }],
   intent: [{ per: 'user', n: 30, windowS: 600 }, { per: 'ip', n: 400, windowS: 600 }],
   search: [{ per: 'ip', n: 300, windowS: 60 }],
+  snap: [{ per: 'user', n: 15, windowS: 600 }, { per: 'ip', n: 200, windowS: 600 }],
   stt: [{ per: 'user', n: 40, windowS: 600 }, { per: 'ip', n: 500, windowS: 600 }],
   tts: [{ per: 'user', n: 200, windowS: 600 }, { per: 'ip', n: 2000, windowS: 600 }],
   register: [{ per: 'ip', n: 5, windowS: 3600 }],

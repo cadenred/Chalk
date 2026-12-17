@@ -2,6 +2,7 @@ import { mode } from '@/lib/server/env';
 import { json } from '@/lib/server/http';
 import { admin, currentUser } from '@/lib/server/supabase';
 import { DEMO } from '@/lib/demo';
+import { plainQuery } from '@/lib/solve';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,7 @@ export async function GET() {
     if (seen.has(key)) continue;
     seen.add(key);
     items.push({
-      id: l ? l.slug || l.id : p.lesson_id, title: l?.title || st?.title || p.title || l?.query || 'Lesson', step: p.step, frac: p.frac ?? 0,
+      id: l ? l.slug || l.id : p.lesson_id, title: l?.title || st?.title || p.title || (l?.query ? plainQuery(l.query) : '') || 'Lesson', step: p.step, frac: p.frac ?? 0,
       steps: l?.step_count ?? st?.steps ?? null, done: !!p.done && p.step == null, open: p.step != null, writing: l?.status === 'generating', mine: !!l && own.data?.some((o) => o.id === l.id) === true, at: p.updated_at,
     });
   }
@@ -46,7 +47,7 @@ export async function GET() {
   for (const l of (own.data || []) as L[]) {
     if (seen.has(l.id) || l.status === 'failed') continue;
     seen.add(l.id);
-    items.push({ id: l.slug || l.id, title: l.title || l.query, step: 0, frac: 0, steps: l.step_count, done: false, open: true, writing: l.status === 'generating', mine: true, at: l.created_at });
+    items.push({ id: l.slug || l.id, title: l.title || plainQuery(l.query), step: 0, frac: 0, steps: l.step_count, done: false, open: true, writing: l.status === 'generating', mine: true, at: l.created_at });
   }
   items.sort((x, y) => (y.at > x.at ? 1 : -1));
   return json({ items });

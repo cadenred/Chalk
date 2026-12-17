@@ -3,6 +3,7 @@ import { staticLesson } from '@/lib/demo';
 import { boardSvg, richestBoard, type SnapLabel } from '@/lib/board/snapshot';
 import { store } from '@/lib/server/store';
 import { caveatBold } from '@/lib/server/og/caveat';
+import { plainQuery } from '@/lib/solve';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       const l = await store.getLesson(id);
       // a learner's own copy of a lesson is fine to share; mature-content, admin-hidden and thumbs-down lessons keep the plain card
       if (!l || l.status !== 'complete' || (l.hidden && l.hidden_reason !== 'personal')) return plain();
-      title = (l.title || l.query || '').trim();
+      title = (l.title || plainQuery(l.query || '')).trim();
       steps = await store.allSteps(l.id);
     }
     if (!title) return plain();

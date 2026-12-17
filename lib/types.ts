@@ -47,7 +47,7 @@ export interface TextEl extends ElBase {
   y: number;
   text: string;
   size?: number;
-  style?: 'faint' | 'accent' | 'lcd' | 'credit';
+  style?: 'faint' | 'accent' | 'lcd' | 'credit' | 'checked';
   anchor?: 'start' | 'middle' | 'end';
 }
 export interface MathEl extends ElBase {

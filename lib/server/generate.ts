@@ -16,7 +16,8 @@ import { als } from './usage-scope';
 import { resolveImage } from './images';
 import { Catalog } from './pointer';
 import { buildMap } from './maps';
-import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
+import { LESSON_SYSTEM, SOLVE_NOTE, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
+import { isSolve, plainQuery } from '../solve';
 import { store, slugify, type LessonRow } from './store';
 import { voiceSeg } from './voice';
 import { fakeStream } from './fake';
@@ -280,9 +281,11 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
   if (env.fakeAi) {
     await fakeStream(lesson.query, idx, onText, ac.signal);
   } else {
+    const q0 = plainQuery(lesson.query);
+    const solveNote = isSolve(lesson.query) ? `\n\n${SOLVE_NOTE}` : '';
     const base = idx === 0 && !outline
-      ? outlineAndFirstStepPrompt(lesson.query)
-      : nextStepPrompt(lesson.guide ? `${lesson.query}\n\nWhat the learner asked for along the way (follow it closely for this and every later step):\n${lesson.guide}` : lesson.query, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)');
+      ? outlineAndFirstStepPrompt(q0) + solveNote
+      : nextStepPrompt(lesson.guide ? `${q0}\n\nWhat the learner asked for along the way (follow it closely for this and every later step):\n${lesson.guide}` : q0, JSON.stringify(outline), idx, step.chapter, step.title, isChapterEnd(outline!, idx), summarise(prev) || '(nothing yet)') + solveNote;
     const prompt = nudge ? `${base}\n\n${nudge}` : base;
     try {
       await streamWithTools({
@@ -415,7 +418,7 @@ export async function runStep(lesson: LessonRow, idx: number, emit: (l: Line) =>
       await store.updateLesson(lesson.id, { status: 'complete', duration_s: dur, completed_at: new Date().toISOString() });
       // search words and a cover picture for the library (small AI, no embedding allowance used)
       if (!lesson.hidden) {
-        const meta = await lessonTags(outline!.title, lesson.query, outline).catch(() => ({ tags: '', photo: '' }));
+        const meta = await lessonTags(outline!.title, plainQuery(lesson.query), outline).catch(() => ({ tags: '', photo: '' }));
         const cover = await pickCover(meta.photo).catch(() => ({ cover: null, cover_credit: null }));
         await store.updateLesson(lesson.id, { tags: meta.tags || null, ...cover, cover_at: new Date().toISOString() }).catch(() =>
           store.updateLesson(lesson.id, { tags: meta.tags || null, cover: cover.cover }).catch(() => {})); // before migration 0015
