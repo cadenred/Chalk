@@ -26,7 +26,7 @@ function phrases(label: string, extra: string[] = []): string[] {
   add(label.replace(/\s*\([^)]*\)/g, ''));
   if (paren) add(paren[1]);
   extra.forEach(add);
-  return [...out].filter((p) => p.length >= 3);
+  return [...out].filter((p) => p.length >= 3 || (p.length >= 2 && /\d/.test(p)));
 }
 
 export class Catalog {
@@ -84,7 +84,7 @@ export class Catalog {
   }
 
   /** Make every segment land on what it names. Mutates the segment. */
-  autopilot(seg: Seg, opts: { draw?: boolean } = {}) {
+  autopilot(seg: Seg, opts: { draw?: boolean; highlight?: boolean } = {}) {
     const w = seg.say.split(' ');
     const norm = w.map((x) => stem(words(x).join('')));
     const found: { at: number; t: Target; len: number }[] = [];
@@ -119,6 +119,7 @@ export class Catalog {
       if (opts.draw !== false && p.t.kind === 'drawn' && !this.isDrawn(id) && !drawnHere) add.push({ at: p.at, op: 'scene.board.draw', id });
       if (p.at - lastAt >= 2 || add.length === 0) add.push({ at: p.at, op: 'scene.pointer.at', ref: id });
       lastAt = p.at;
+      if (opts.highlight && !seg.do.some((c) => c.op === 'scene.board.highlight' && (c.ref || c.id) === id)) add.push({ at: p.at, op: 'scene.board.highlight', ref: id });
       if (p.t.kind === 'image' && !this.labelled.has(id) && p.t.label) { add.push({ at: p.at, op: 'scene.image.label', ref: id, text: p.t.label }); this.labelled.add(id); }
       if (p.t.kind === 'drawn') this.markDrawn(id);
       this.pointed.add(id);

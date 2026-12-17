@@ -182,9 +182,10 @@ export async function layoutCircuit(cid: string, netlist: string, box: CircuitBo
       const raw: Pt[] = [[sec.startPoint.x, sec.startPoint.y], ...(sec.bendPoints || []).map((q) => [q.x, q.y] as Pt), [sec.endPoint.x, sec.endPoint.y]];
       const pts = raw.map(T);
       const hand = new Hand(`${cid}.w${w}`);
-      out.push({ type: 'path', id: `${cid}.w${w++}`, d: hand.L(pts, 0.6), auto: [`${cid}.${a}`, `${cid}.${b}`], dur: 0.5 });
+      out.push({ type: 'path', id: `${cid}.w${w++}`, ref: `${cid}.net.${info.net}`, d: hand.L(pts, 0.6), auto: [`${cid}.${a}`, `${cid}.${b}`], dur: 0.5 });
       pts.forEach((q) => endCount.set(key(q), (endCount.get(key(q)) || 0) + 1));
     }
+    refs[`${cid}.net.${info.net}`] = info.net === '0' ? 'the ground rail' : `node ${info.net}`;
     const jp = (ed as unknown as { junctionPoints?: { x: number; y: number }[] }).junctionPoints;
     (jp || []).forEach((q, k) => {
       const [x, y] = T([q.x, q.y]);

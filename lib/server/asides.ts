@@ -22,7 +22,7 @@ export async function generateAside(opts: { refs?: Record<string, string>; kind:
     if (o.type !== 'seg' || segs.length >= 6) return;
     const seg = cleanSeg(o);
     if (!seg) return;
-    catalog.autopilot(seg, { draw: false }); // point at what the answer names
+    catalog.autopilot(seg, { draw: false, highlight: opts.kind === 'ask' }); // point at what the answer names
     segs.push(seg);
     const n = k++;
     const save = opts.storeAudioUnder
