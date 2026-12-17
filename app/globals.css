@@ -337,7 +337,10 @@ html[data-theme="light"] .logo-tile path { fill: #1F2A24; }
 .ld-note { color: var(--dim); font-size: 14px; line-height: 1.5; margin: 14px 2px 0; }
 .ld-end { padding: 64px 0 20px; text-align: center; }
 .ld-foot { display: flex; align-items: center; gap: 18px; padding: 30px 0 10px; color: var(--dim); font-size: 14px; }
-.ld-foot .mark { font-size: 26px; margin-bottom: 0; color: var(--ink); margin-right: auto; }
+.ld-foot .mark { font-size: 26px; margin-bottom: 0; color: var(--ink); }
+.ld-foot-brand { flex-basis: 100%; }
+.ld-foot-links { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+.ld-foot-links button, .ld-foot-links a { font-size: 14px; color: var(--dim); padding: 0; text-decoration: none; }
 
 /* theme picker (account) */
 .rules li.themerow { align-items: center; }

@@ -97,7 +97,6 @@ export function Landing() {
         <h2>Pricing</h2>
         <p className="ld-free">{free} free lesson{free === 1 ? '' : 's'} every day. Want more? Pick what fits.</p>
         {plans.length > 0 && <Plans plans={plans} />}
-        <p className="ld-note">Every pass gives you {perDayCap(config?.fairUseDay)}, plus questions during lessons and rewatches. Library lessons are always free. Passes are one MoMo payment and never renew by themselves.</p>
       </section>
 
       <div className="ld-two">
@@ -135,12 +134,14 @@ export function Landing() {
       )}
 
       <footer className="ld-foot" style={{ flexWrap: 'wrap' }}>
-        <span className="brand-row"><LogoTile size={30} /><span className="mark">creide</span><span className="formerly">formerly Chalk</span></span>
+        <span className="brand-row ld-foot-brand"><LogoTile size={30} /><span className="mark">creide</span><span className="formerly">formerly Chalk</span></span>
+        <nav className="ld-foot-links">
         <button onClick={openHelp}>Help</button>
         <Link href="/library">Library</Link>
         <Link href="/help">Support</Link>
         <Link href="/privacy">Privacy</Link>
         <Link href="/terms">Terms</Link>
+        </nav>
       </footer>
     </main>
   );
