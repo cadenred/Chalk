@@ -8,6 +8,7 @@ import { passLeft } from '@/lib/plans';
 import { Menu } from '@/components/Menu';
 import { openInstall, useInstall } from '@/components/Install';
 import { useApp } from '@/lib/client/app';
+import { APP_VERSION } from '@/lib/version';
 
 const THEMES = [{ id: 'system', label: 'System' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }];
 
@@ -87,6 +88,7 @@ export default function Account() {
           <div>
             <b>{local ? 'This device' : signedIn ? (me?.name || 'Your account') : 'Not signed in'}</b>
             <span>{local ? 'No accounts in local mode' : signedIn ? (me?.email || me?.phone || '') : 'Continue with Google to start'}</span>
+            <span className="ver">Version {APP_VERSION}</span>
           </div>
         </div>
         {signedIn && (
