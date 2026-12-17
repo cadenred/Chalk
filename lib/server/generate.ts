@@ -14,6 +14,7 @@ import { JsonObjects, streamWithTools, type ToolDef } from './ai';
 import { backupOn, env } from './env';
 import { als } from './usage-scope';
 import { resolveImage } from './images';
+import { Catalog } from './pointer';
 import { buildMap } from './maps';
 import { LESSON_SYSTEM, nextStepPrompt, outlineAndFirstStepPrompt } from './prompts';
 import { store, slugify, type LessonRow } from './store';
@@ -164,6 +165,7 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
   const ac = new AbortController();
   if (signal) { if (signal.aborted) ac.abort(); else signal.addEventListener('abort', () => ac.abort(), { once: true }); }
   const refSet = new Set<string>();
+  const catalog = new Catalog();
   let outline = lesson.outline;
   const step: Step = { index: idx, chapter: 0, title: '', clear: idx === 0, elements: [], segs: [], refs: {} };
   if (outline) {
@@ -209,6 +211,7 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
         const spec = { ...o, type: String(o.shape ?? o.kind ?? ''), id: String(o.id ?? '') } as ShapeSpec;
         if (!spec.id || ids.has(spec.id)) spec.id = `${spec.id || 'e'}_${idx}_${ids.size}`;
         ids.add(spec.id);
+        catalog.addSpec(spec as unknown as Record<string, unknown>);
         if (spec.ref) refSet.add(String(spec.ref));
         kinds[spec.type] = (kinds[spec.type] || 0) + 1;
         if (spec.type === 'sketch') sketchStrokes += Array.isArray(spec.paths) ? spec.paths.length : 0;
@@ -227,6 +230,7 @@ async function attemptStep(lesson: LessonRow, idx: number, rawEmit: (l: Line) =>
           ringed = true;
           return true;
         });
+        catalog.autopilot(seg); // point at whatever the sentence names
         if (hold) {
           // Judge once the first segment shows what the step points at.
           if (rich() || !step.clear) release();

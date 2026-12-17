@@ -333,6 +333,29 @@ function vaccine(): Diagram {
   };
 }
 
+
+/** The arteries of the right arm, front view, as vessels along their real course (not circles): one line per artery. */
+function armArteries(): Diagram {
+  return {
+    w: 260, h: 380,
+    parts: [
+      { name: 'heart', label: 'heart', closed: true, at: [20, 22], d: 'M8 14 C8 4 22 2 28 12 C34 2 48 4 48 14 C48 26 28 38 28 38 C28 38 8 26 8 14Z' },
+      { name: 'aorta_arch', label: 'aortic arch', at: [60, 20], d: 'M30 12 C44 -2 78 0 92 18 L96 34' },
+      { name: 'brachiocephalic', label: 'brachiocephalic trunk', at: [112, 24], d: 'M72 6 C84 6 100 10 112 24' },
+      { name: 'subclavian', label: 'subclavian artery', accent: true, at: [150, 30], d: 'M112 24 C130 22 150 30 170 44' },
+      { name: 'axillary', label: 'axillary artery', accent: true, at: [196, 62], d: 'M170 44 C184 52 196 66 204 84' },
+      { name: 'brachial', label: 'brachial artery', accent: true, at: [212, 150], d: 'M204 84 C208 110 208 140 206 170 C205 190 204 204 202 214' },
+      { name: 'profunda', label: 'deep brachial artery', thin: true, at: [190, 118], d: 'M206 96 C194 108 184 126 182 150' },
+      { name: 'radial', label: 'radial artery', accent: true, at: [170, 290], d: 'M202 214 C196 240 184 270 172 316 C168 330 166 342 164 352' },
+      { name: 'ulnar', label: 'ulnar artery', accent: true, at: [236, 290], d: 'M202 214 C214 236 226 268 232 304 C234 322 232 336 228 348' },
+      { name: 'interosseous', label: 'interosseous artery', thin: true, at: [204, 270], d: 'M206 224 C204 250 202 276 200 300' },
+      { name: 'palmar_arch', label: 'palmar arches (in the hand)', thin: true, at: [196, 366], d: 'M164 352 C176 370 214 374 228 348' },
+      { name: 'bone_humerus', label: 'humerus (upper arm bone)', thin: true, at: [236, 130], d: 'M214 84 C220 120 220 160 218 204', dashed: true },
+      { name: 'bone_forearm', label: 'radius and ulna (forearm bones)', thin: true, at: [250, 270], d: 'M214 222 C210 260 196 300 188 340 M222 222 C230 260 232 300 224 340', dashed: true },
+    ],
+  };
+}
+
 export const KITS: Record<string, (o: O) => Diagram> = {
   head: head, head_side: head, mouth: head,
   vessel: vessel, blood_vessel: vessel, artery: vessel,
@@ -348,5 +371,6 @@ export const KITS: Record<string, (o: O) => Diagram> = {
   pot: pot, pressure_cooker: pot, cooking_pot: pot,
   sky: sky, sky_blue: sky, scattering: sky, raindrop: raindrop, rainbow: raindrop,
   vaccine: vaccine, immunity: vaccine,
+  arm_arteries: armArteries, upper_limb_arteries: armArteries, arm: armArteries,
   fraction: fraction, pie: fraction, right_triangle: rightTriangle, pythagoras: rightTriangle, number_line: numberLine,
 };
